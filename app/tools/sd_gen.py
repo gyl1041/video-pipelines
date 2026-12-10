@@ -74,6 +74,8 @@ def main():
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--only", default="")
     ap.add_argument("--seed", type=int, default=-1)
+    ap.add_argument("--backend", choices=["a1111", "comfy"], default="a1111",
+                    help="出图后端：a1111=SD WebUI（默认，含 FaceID），comfy=ComfyUI（P2 推荐，hires+LoRA）")
     ap.add_argument("--skip-existing", action="store_true",
                     help="已有图就跳过（几百张要跑很久，崩了能接着跑）")
     args = ap.parse_args()
@@ -121,13 +123,22 @@ def main():
     hires_scale = float(cfg.get("hires_scale", 2.0))
     hires_denoise = float(cfg.get("hires_denoise", 0.35))
 
-    pid, started = sl.ensure_sd()
+    use_comfy = (args.backend == "comfy")
+    if use_comfy:
+        sl.ensure_comfy()
+        pid, started = None, False
+    else:
+        pid, started = sl.ensure_sd()
     try:
-        upscaler = pick_upscaler()
-        print(f"[sd] 基础 {base_w}x{base_h} · hires x{hires_scale} · 重绘 {hires_denoise} · 放大算法 {upscaler}")
+        upscaler = None if use_comfy else pick_upscaler()
+        if not use_comfy:
+            print(f"[sd] 基础 {base_w}x{base_h} · hires x{hires_scale} · 重绘 {hires_denoise} · 放大算法 {upscaler}")
+        else:
+            print(f"[sd] 后端=ComfyUI · 基础 {base_w}x{base_h} · hires x{hires_scale} · 重绘 {hires_denoise}")
         for model, items in groups.items():
             print(f"[sd] 模型 {model} · {len(items)} 张")
-            sl.set_model(model)
+            if not use_comfy:
+                sl.set_model(model)
             for i, sc, style in items:
                 lora_cfg = sc.get("lora") or cfg.get("loras", [])
                 if isinstance(lora_cfg, str):
@@ -166,6 +177,29 @@ def main():
                     }]
                     print(f"[sd] {i:02d} FaceID ref={ref.name}")
                 steps = sc.get("steps", cfg.get("steps", 26))
+                if use_comfy:
+                    neg_txt = sc.get("negative", cfg.get("negative", NEG))
+                    if ref is not None:
+                        print(f"[sd] {i:02d} 注意：comfy 后端暂不支持 FaceID，已忽略参考图（P3 仍建议 --backend a1111）")
+                    loras_list = [(l["name"], float(l.get("weight", 0.8))) for l in (lora_cfg if isinstance(lora_cfg, list) else [])]
+                    cc = sl._comfy()
+                    outp = cc.txt2img(
+                        prompt, neg=neg_txt, width=base_w, height=base_h, steps=steps,
+                        cfg=float(sc.get("cfg", cfg.get("cfg", 6.5))), ckpt=model, seed=seed,
+                        sampler="dpmpp_2m", scheduler="karras", loras=loras_list,
+                        hires=True, hires_scale=hires_scale, hires_denoise=hires_denoise,
+                        out_prefix=f"comfy/{proj}/{i:02d}",
+                    )
+                    img = sl.Image.open(outp).convert("RGB")
+                    if img.size != (1920, 1080):
+                        img = img.resize((1920, 1080), sl.Image.LANCZOS)
+                    p = target_of(i, sc)
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    if not sc.get("src"):
+                        sc["src"] = f"images/{proj}/scene-{i:02d}.png"
+                    img.save(p)
+                    print(f"[sd] {i:02d} [comfy] -> {p.name}  {sc['visual'][:40]}")
+                    continue
                 payload = {
                     "prompt": prompt,
                     "negative_prompt": sc.get("negative", cfg.get("negative", NEG)),
