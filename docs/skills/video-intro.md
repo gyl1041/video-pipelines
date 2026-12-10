@@ -104,6 +104,8 @@ D:\APP\python\python.exe E:\AutoVideo\tools\make_video.py E:\AutoVideo\projects\
 
 ## 步骤 3.5 · 可选：真动态英雄镜头（i2v）
 
+> 说明：P1 为 **纯 Remotion 图形、不出图**，因此不涉及 SD / ComfyUI 出图后端。本节仅在你想让片头/片尾有一段真动态背景时使用（基于 i2v，不是出图）。
+
 本流水线默认是纯 Remotion 图形、不出图、不用 i2v。**只有**片头/片尾想要一段真动态背景（云飘、光影流动、镜头推进）时才用；正文的图表/要点仍是 Remotion 图形。
 
 1. 准备一张图放到 `public/images/<slug>/hero.png`，加一幕 scene `type: "image"`（或 `"shot"`），`src` 指过去，底部留 190~210px 安全区。

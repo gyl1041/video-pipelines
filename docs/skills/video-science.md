@@ -129,8 +129,8 @@ D:\APP\python\python.exe E:\AutoVideo\tools\preview_sample.py `
 先写 `projects\science\<slug>\video.json`（scenes 里带 `visual`，可选 `elements`），然后：
 
 ```powershell
-# ① 全量出图（自动启停；P2 推荐 ComfyUI 后端）
-D:\APP\python\python.exe E:\AutoVideo\tools\sd_gen.py E:\AutoVideo\projects\science\<slug>\video.json --backend comfy
+# ① 全量出图（默认 --backend auto：ComfyUI 在线即走 ComfyUI —— hires 二遍放大 + LoRA；否则自动回退 A1111）
+D:\APP\python\python.exe E:\AutoVideo\tools\sd_gen.py E:\AutoVideo\projects\science\<slug>\video.json
 
 # ② 配音 + 渲染 + 烧字幕（自动启停 TTS）
 D:\APP\python\python.exe E:\AutoVideo\tools\make_video.py E:\AutoVideo\projects\science\<slug>\video.json --align

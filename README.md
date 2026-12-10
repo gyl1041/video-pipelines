@@ -9,9 +9,11 @@
 | 流水线 | 用途 | 画面来源 |
 |---|---|---|
 | **P1 Intro** | 介绍 / 讲解 / 汇报 / 课程 / 产品 PPT 风 | Remotion 图形（零出图） |
-| **P2 Science** | 科普 / 原理 / 机制拆解 | SD 出图（一句一画）+ Remotion 图解叠加 |
-| **P3 Novel** | 小说推文 / 连载剧情 / 多角色 | SD 角色一致出图 + 多角色配音 + 运镜 |
+| **P2 Science** | 科普 / 原理 / 机制拆解 | ComfyUI 出图（一句一画）+ Remotion 图解叠加 |
+| **P3 Novel** | 小说推文 / 连载剧情 / 多角色 | ComfyUI 角色一致出图（FaceID+修手）+ 多角色配音 + 运镜 |
 | ⭐ **i2v 增强层** | 以上三套均可选 | 把静态图变**真动态**片段（Wan2.1 图生视频） |
+
+> **出图/视频统一走 ComfyUI**：`sd_gen.py` 默认 `--backend auto` —— ComfyUI 在线就用它（P2 无参考→hires+LoRA；P3 有角色参考→IP-Adapter FaceID + FaceDetailer 修脸/修手），否则自动回退 SD WebUI(A1111)。图像与 i2v 共用同一套 ComfyUI 服务。装法见 [INSTALL.md](INSTALL.md) 第 4.3 节。
 
 配套的三份交互式 Claude Skill 在 [`docs/skills/`](docs/skills)：`video-intro` / `video-science` / `video-novel`。
 
