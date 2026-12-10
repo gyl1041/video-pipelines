@@ -1,17 +1,16 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-短剧拆分器（P4 前处理）：把一段长文案，按“每集约 1 分钟”自动切成多集短视频，
-并生成 **场景表(locations)** 骨架 + 每集的 shots.json 骨架，供 AI 再细化成人话分镜。
+短剧拆分器（P4 前处理，句级安全切分）
 
-为什么需要它：
-  * 用户给一长段文案 → 要拆成多条独立小短剧（每条自身连贯、有起承转合）。
-  * “背景要连贯、同一场景跨镜头保持一致” → 用 locations 登记每个场景的环境描述+固定 seed，
-    同场景的镜头在出图时套同一 env 前缀 + 同一 seed（short_drama 会读取并应用）。
+把一段长文案，按“每集约 1 分钟”切成多条短视频，生成：
+  * series.json（含 locations 场景表 + 空 characters）
+  * 每集 shots.json 骨架（**按整句装进每集，绝不把一句话/一段台词切一半**）
 
-本工具只做**机械切分**（按段落/字数），语义连贯与场景识别由 AI（skill 步骤）二次加工：
-  - 会尽量在段落边界断开，保证每条不断章取义；
-  - 角色名识别：形如 “秦禹：⋯⋯” / “秦禹:「⋯⋯」” 的行自动拆成 speaker+text。
+【重要】
+- 只在【句末标点 。！？!?… 】处断句；角色名“X：”自动识别为 speaker。
+- 每集是否“剧情完整、不卡在半句”由 AI 再复核：脚本只保证句子完整，剧情节点由 AI 调。
+- 控制拆几集：用 --episodes N；否则按字数自动估算。
 
 用法:
   py tools\\short_split.py 文案.txt --name zuihouyidan --series 最后一单 [--secs 60] [--episodes auto|N]
@@ -24,9 +23,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CPS = 4.2          # 中文语速：字/秒
-FILL = 0.85        # 有效台词占时长比例（其余给停顿/镜头）
+FILL = 0.85        # 有效台词占比
 
 SPEAKER_RE = re.compile(r'^\s*([\u4e00-\u9fa5A-Za-z0-9·]{1,8})\s*[:：]\s*(.+)$')
+SENT_END = re.compile(r'(?<=[。！？!?…])')
 
 
 def read_text(p):
@@ -38,56 +38,66 @@ def read_text(p):
     raise SystemExit(f"读不了文件: {p}")
 
 
-def split_paragraphs(text):
-    # 按空行/换行切段，去掉纯空白
-    parts = re.split(r'\n\s*\n|\r?\n', text)
-    return [p.strip() for p in parts if p.strip()]
+def split_units(text):
+    """切成 (speaker, sentence) 单元；句子完整，不切半句。"""
+    units = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        m = SPEAKER_RE.match(line)
+        spk, body = ("旁白", line)
+        if m:
+            spk = m.group(1)
+            body = m.group(2).strip().strip("「」\"“”'")
+        # 句末断句；若无标点整行算一句
+        parts = [s.strip() for s in SENT_END.split(body) if s.strip()]
+        if not parts:
+            parts = [body]
+        for s in parts:
+            units.append((spk, s))
+    return units
 
 
-def para_to_shot(para, idx, scene):
-    """一段文本 -> 一条 shot 骨架（含角色名拆分）。"""
-    speaker, txt = "旁白", para
-    m = SPEAKER_RE.match(para)
-    if m:
-        speaker, txt = m.group(1), m.group(2).strip().strip("「」\"“”'")
+def unit_to_shot(spk, sent, scene):
     return {
-        "speaker": speaker,
-        "on_screen": (None if speaker == "旁白" else speaker),
+        "speaker": spk,
+        "on_screen": (None if spk == "旁白" else spk),
         "scene": scene,
-        "text": txt,
-        "visual": "",          # 待 AI 填英文静帧提示
+        "text": sent,
+        "visual": "",        # 待 AI 填英文静帧提示
         "camera": "zoomIn",
-        "i2v_prompt": "",       # 待 AI 填中文运动
+        "i2v_prompt": "",     # 待 AI 填中文运动
     }
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("draft", help="文案 txt")
-    ap.add_argument("--name", required=True, help="项目名（目录 projects/shortdrama/<name>）")
-    ap.add_argument("--series", default=None, help="片名（写进 series.json）")
+    ap.add_argument("--name", required=True, help="项目名（projects/shortdrama/<name>）")
+    ap.add_argument("--series", default=None, help="片名")
     ap.add_argument("--secs", type=int, default=60, help="每集目标时长秒（默认60）")
-    ap.add_argument("--episodes", default="auto", help="auto 或 指定集数 N")
+    ap.add_argument("--episodes", default="auto", help="auto 或 集数 N")
     ap.add_argument("--out", default=str(ROOT / "projects" / "shortdrama"))
     args = ap.parse_args()
 
     text = read_text(args.draft)
-    paras = split_paragraphs(text)
-    if not paras:
+    units = split_units(text)
+    if not units:
         raise SystemExit("文案为空")
-    total_chars = sum(len(p) for p in paras)
+    total_chars = sum(len(u[1]) for u in units)
 
     chars_per_ep = max(40, int(args.secs * CPS * FILL))
     if args.episodes.isdigit():
-        n_ep = int(args.episodes)
+        n_ep = max(1, int(args.episodes))
     else:
         n_ep = max(1, math.ceil(total_chars / chars_per_ep))
-    # 均匀装填，保持在段落边界
     target = total_chars / n_ep
 
+    # 句级装箱：整句进集，尽量均分，绝不切句
     episodes, cur, cur_chars = [], [], 0
-    for p in paras:
-        cur.append(p); cur_chars += len(p)
+    for u in units:
+        cur.append(u); cur_chars += len(u[1])
         if cur_chars >= target and len(episodes) < n_ep - 1:
             episodes.append(cur); cur, cur_chars = [], 0
     if cur:
@@ -95,44 +105,41 @@ def main():
 
     proj = Path(args.out) / args.name
     series_title = args.series or args.name
-    # 场景表骨架：先给 1 个默认地点，AI 再按剧情拆/补
-    locations = {
-        "loc-1": {
-            "env": "英文场景环境描述（如 rainy night apartment interior, dim warm lamp, cinematic）",
-            "seed": 204815,
-            "palette": "色调（如 冷蓝+暖黄）"
-        }
-    }
     series = {
-        "series": series_title,
-        "kind": "shortdrama",
-        "fps": 30,
-        "gap_ms": 180,
+        "series": series_title, "kind": "shortdrama", "fps": 30, "gap_ms": 180,
         "narrator_voice": "edge:zh-CN-YunjianNeural",
         "style": {"base_model": "Juggernaut-XL-v9", "engine": "sdxl", "width": 1216, "height": 704,
                   "steps": 40, "cfg": 5.0, "hires_scale": 1.5, "hires_denoise": 0.45, "palette": ""},
-        "locations": locations,
+        "locations": {"loc-1": {"env": "英文场景环境描述（rainy night apartment, dim lamp, cinematic）",
+                                "seed": 204815, "palette": "冷蓝+暖光"}},
         "characters": {}
     }
-    (proj).mkdir(parents=True, exist_ok=True)
+    proj.mkdir(parents=True, exist_ok=True)
     (proj / "series.json").write_text(json.dumps(series, ensure_ascii=False, indent=2), encoding="utf-8")
 
     for ei, ep in enumerate(episodes, 1):
-        shots = [para_to_shot(p, i, "loc-1") for i, p in enumerate(ep)]
+        shots = [unit_to_shot(spk, s, "loc-1") for (spk, s) in ep]
         ep_dir = proj / f"ep{ei:02d}"
         ep_dir.mkdir(parents=True, exist_ok=True)
         (ep_dir / "shots.json").write_text(json.dumps(
             {"series": series_title, "episode": ei, "shots": shots}, ensure_ascii=False, indent=2),
             encoding="utf-8")
-        est = sum(len(p) for p in ep) / CPS
-        print(f"[ep{ei:02d}] {len(ep)} 段 / {sum(len(p) for p in ep)} 字 / 约 {est:.0f}s")
+        chars = sum(len(s) for _, s in ep)
+        est = chars / CPS
+        first = ep[0][1][:24]
+        last = ep[-1][1][:24]
+        print(f"[ep{ei:02d}] {len(ep)} 句 / {chars} 字 / 约 {est:.0f}s")
+        print(f"         首句：{first}")
+        print(f"         末句：{last}")
 
     print(f"\n完成：{proj}")
     print(f"共 {len(episodes)} 集，总 {total_chars} 字。")
-    print("下一步（AI 必做）：")
-    print("  1) 细化 series.json 的 locations（每换一个地点加一条，写 env+seed+palette）")
-    print("  2) 每集 shots.json：把段落拆成 ≤5s/镜、补 visual(英文)+i2v_prompt(中文)+scene 标签")
-    print("  3) 每集跑: py tools\\short_drama.py <ep\\shots.json>")
+    print("⚠️ 已保证【整句不切半】；但『每集剧情是否完整』需 AI 复核（别停在半截情节）。")
+    print("\n下一步（逐步找用户确认）：")
+    print("  1) AI 复核 → 列出每集『剧情梗概 + 时长』→ 让用户选【生成哪一集 / 全部】")
+    print("  2) 细化 series.json：locations(每地点 env+seed+palette)、characters(外貌+ref+voice)")
+    print("  3) 让用户确认【底模】和【每个角色的配音】")
+    print("  4) 先出【1 张样例图】给用户确认，OK 后再: py tools\\short_drama.py <选中集>\\shots.json")
 
 
 if __name__ == "__main__":
