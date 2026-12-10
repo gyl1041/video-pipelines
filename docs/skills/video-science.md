@@ -161,6 +161,18 @@ D:\APP\python\python.exe E:\AutoVideo\tools\i2v_gen.py E:\AutoVideo\projects\sci
 ⚠️ 服务参数相反：i2v 要 aimdo 开（不加 `--disable-dynamic-vram`），SD 出图要关；`i2v_gen.py` 自起自停。
 🔴 **别转 i2v 的镜头**：**脸部大特写会眨眼闪烁/脸变形**（用静帧或极小动作）；手部近景也别转。环境/中景/全景最稳。
 
+## 步骤 5.6 · i2v 镜头超分（转了 i2v 就必须做）
+
+**i2v 只有 832×480，静帧是 1920×1080。**不超分，动态镜头在成片里会比静态镜头明显糊一档，一眼看出画质跳变。
+
+```powershell
+D:\APP\python\python.exe E:\AutoVideo\tools\upscale.py E:\AutoVideo\projects\science\<slug>\video.json --only 2,7,12
+```
+
+- 模型 `RealESRGAN_x4plus.pth`，走 ComfyUI `UpscaleModelLoader`；本机已在 `E:\sd-webui-aki-v4.10\models\RealESRGAN`，经 `extra_model_paths.yaml` 共享，**无需下载**。
+- 抽帧 → `ImageUpscaleWithModel` → `ImageScale(lanczos, 1920×1080)` → 回编码 `libx264 -crf 16`，覆盖 `clip`，写 `upscaled: true`。
+- 约 3.6 秒/帧（8G 卡实测），3.5 秒镜头 ≈ 6 分钟。**超分只恢复细节，救不回结构错误。**
+
 ## 步骤 6 · 抽帧复核
 
 读 `out\qc-sheet.png`，逐帧确认：图解位置是否遮挡、有无文字乱码、字幕是否压住内容。有问题只重跑对应镜头的 `sd_gen --only N`。
@@ -195,6 +207,9 @@ D:\APP\python\python.exe E:\AutoVideo\tools\i2v_gen.py E:\AutoVideo\projects\sci
 | i2v 人脸特写眨眼闪烁/脸变形 | Wan I2V 对近脸特写的通病；脸部特写别转，用静帧或极小动作 |
 | 出图色块/发黑/重影 | SD 服务没加 `--disable-dynamic-vram`（aimdo 开导致），关掉重起 |
 | 手部近景手指融合 | SDXL 对超大近景孤立手也会崩；构图让手在中景/半身/有遮挡，别当主角 |
+| **i2v 镜头比静帧糊一档** | i2v 只有 832×480。跑 `upscale.py --only <i2v镜号>` 重建到 1080p（见步骤 5.6） |
+| **反复出现的人物衣服/配饰不一致** | 给该人物在 `video.json` 或角色表里写 `wardrobe`（FaceID 只锁脸不锁衣服，服装必须每镜显式拼进 prompt） |
+| 镜头切换生硬 | `video.json` 加 `"overlap_ms": 150` 做声音跨切点（音频会被拎成独立轨），换 `scene` 标签的那一刀会自动闪白 |
 
 ## 资源管理（强制）
 

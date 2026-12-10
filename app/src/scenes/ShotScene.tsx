@@ -9,10 +9,11 @@ export const ShotScene: React.FC<{
   src: string;
   clip?: string;
   clipFrames?: number;
+  clipFps?: number;
   speaker?: string;
   camera?: string;
   elements?: any[];
-}> = ({ src, clip, clipFrames, speaker, camera = "zoomIn", elements = [] }) => {
+}> = ({ src, clip, clipFrames, clipFps, speaker, camera = "zoomIn", elements = [] }) => {
   const frame = useCurrentFrame();
   const chipIn = interpolate(frame, [6, 22], [0, 1], { extrapolateRight: "clamp" });
   const isNarrator = !speaker || speaker === "旁白";
@@ -24,12 +25,13 @@ export const ShotScene: React.FC<{
           src={src}
           clip={clip}
           clipFrames={clipFrames}
+          clipFps={clipFps}
           elements={elements}
           darken={false}
           zoom={false}
         />
       ) : (
-        <MotionBg src={src} clip={clip} clipFrames={clipFrames} motion={camera as any} base={1.06} span={0.1} />
+        <MotionBg src={src} clip={clip} clipFrames={clipFrames} clipFps={clipFps} motion={camera as any} base={1.06} span={0.1} />
       )}
       <AbsoluteFill
         style={{

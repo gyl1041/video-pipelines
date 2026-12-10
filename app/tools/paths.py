@@ -88,6 +88,16 @@ if not INDEX_PY.exists():
     INDEX_PY = PYTHON
 INDEX_HOST = _cfg.get("index_host") or os.environ.get("INDEX_HOST") or "http://127.0.0.1:16861"
 
+# MuseTalk (口型同步, optional) -----------------------------------------
+# lipsync.py 用：MuseTalk 自带 venv 和 app/ 目录，和主 Python 是两套环境。
+MUSE_HOME = _path("MUSETALK_HOME", "musetalk_home", [], r"D:\MuseTalk", "MuseTalk")
+MUSE_APP = MUSE_HOME / "app"
+MUSE_PY = MUSE_HOME / "venv" / "Scripts" / "python.exe"
+if not MUSE_PY.exists():
+    MUSE_PY = MUSE_HOME / "venv" / "bin" / "python"
+if not MUSE_PY.exists():
+    MUSE_PY = PYTHON
+
 # skill dir for whiteboard animation (optional)
 WB_SKILL = Path(os.environ.get("WB_SKILL", str(Path.home() / ".openclaw/workspace/skills/srt-whiteboard-animation")))
 
@@ -95,7 +105,8 @@ WB_SKILL = Path(os.environ.get("WB_SKILL", str(Path.home() / ".openclaw/workspac
 def dump():
     for k in ["FFMPEG", "FFPROBE", "NPX", "BROWSER", "SD_HOME", "SD_HOST",
               "COMFY_ROOT", "COMFY_PY", "COMFY_URL", "TTS_HOME", "TTS_PY", "TTS_HOST",
-              "INDEX_HOME", "INDEX_PY", "INDEX_HOST", "PYTHON"]:
+              "INDEX_HOME", "INDEX_PY", "INDEX_HOST",
+              "MUSE_HOME", "MUSE_APP", "MUSE_PY", "PYTHON"]:
         print(f"{k:12} = {globals()[k]}")
 
 

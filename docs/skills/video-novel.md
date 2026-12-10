@@ -114,6 +114,9 @@ D:\APP\python\python.exe E:\AutoVideo\tools\sd_charref.py E:\AutoVideo\projects\
 产出 `ref\<名>-face.png` + `<名>-sheet.png`，并回写 `series.json` 的 `ref_images`。
 **先看脸是否性别/年龄正确**（曾出现 LoRA 出成女相），不对就换 LoRA 重出，再继续。
 
+> 🔴 **每个角色必须有 `wardrobe`（2026-12-10 实拍）**：FaceID **只锁脸，不锁衣服**。`sd_gen.py` 会把 `characters.<名>.wardrobe` 拼进该角色每一镜的 prompt，服装才稳。不写就会"第 2 镜有警帽、第 4 镜没了"。
+> 写法要具体可画（颜色 + 材质 + 位置 + 单品），例：`"wearing a dark navy police uniform shirt with stiff epaulettes, a peaked police cap with a black visor, gold collar insignia"`。别只写"警服"两个字。
+
 ## 步骤 3.5 · 音色对比（强制关卡）
 
 **按引擎分组，把本集角色的候选音色各念同一句**（不要只给一个）。最省事的做法是**一次跑完两类引擎**（只启一次 IndexTTS）：
@@ -177,6 +180,19 @@ D:\APP\python\python.exe E:\AutoVideo\tools\i2v_gen.py E:\AutoVideo\projects\nov
 ⚠️ **服务参数相反**：i2v 要 aimdo 开（`main.py` 不加 `--disable-dynamic-vram`），SDXL 出图要关 aimdo；`i2v_gen.py` 自己起 aimdo 版服务，跑完 kill。
 🔴 **哪些镜头别转 i2v（2026-12-10 实拍）**：**脸部大特写转了会眨眼 flicker + 脸部轻微变形** → 脸部特写**建议直接静帧或极小幅动作**；环境/中景/全景最稳。手部近景也别转。
 
+## 步骤 5.6 · i2v 镜头超分（有 i2v 就必做）
+
+**问题是硬的：i2v 只有 832×480，静帧是 1920×1080。**不超分，成片里动态镜头会比静态镜头明显糊一档，观众一眼就能看出"这一镜换了个画质"。静图推文的 hero 镜头同理。
+
+```powershell
+D:\APP\python\python.exe E:\AutoVideo\tools\upscale.py E:\AutoVideo\projects\novel\<系列>\ep<NN>\video.json --only 3,9,21
+```
+
+- 模型 `RealESRGAN_x4plus.pth`，走 ComfyUI `UpscaleModelLoader`；本机已在 `E:\sd-webui-aki-v4.10\models\RealESRGAN`，经 `extra_model_paths.yaml` 共享，**无需下载**。
+- 抽帧 → `ImageUpscaleWithModel` → `ImageScale(lanczos, 1920×1080)` → 回编码 `libx264 -crf 16`，覆盖 `clip`，写 `upscaled: true`。
+- 约 3.6 秒/帧（8G 卡实测），3.5 秒镜头 ≈ 6 分钟；`--only` 传 i2v 的那几镜即可。
+- **超分只恢复细节和锐度，救不回结构错误**（手指融合、歪脸还是要重出）。
+
 ## 步骤 6 · 渲染
 
 ```powershell
@@ -215,6 +231,7 @@ D:\APP\python\python.exe E:\AutoVideo\tools\novel_close.py E:\AutoVideo\projects
   "style": { "base_model": "Juggernaut-XL-v9（写实底模, engine=sdxl）", "steps": 40, "cfg": 5.0, "sdxl_hires": "1.5x/0.45", "negative": "...", "palette": "..." },
   "characters": {
     "秦禹": { "appearance": "1boy, male, 23, short black hair, muscular...",
+             "wardrobe": "wearing a worn faded dark charcoal wool jacket over a plain grey shirt",
              "seed": 204815, "lora": { "name": "小帅男02", "weight": 0.45 },
              "faceid_weight": 0.62, "faceidv2_weight": 0.85, "voice": "jepard", "speed": 1.0,
              "ref_images": ["ref/秦禹-face.png", "ref/秦禹-sheet.png"] } },
@@ -259,6 +276,9 @@ nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader
 | 出图色块/发黑/重影 | SDXL 服务没加 `--disable-dynamic-vram`（aimdo 开导致）；关掉重起 |
 | i2v 片段画面全花 | 用了 `_scaled` 权重。8G+aimdo 只能普通 `fp8_e4m3fn`；`i2v_gen.py` 默认已选对，别手改 |
 | i2v 太慢 | 只转英雄镜头（`--only`），别整集全转；单镜头已封顶 81 帧(~5s) |
+| **同一角色衣服/配饰时有时无** | 没写 `characters.<名>.wardrobe`，或写得太笼统。FaceID 只锁脸不锁衣服，必须每镜显式拼服装描述 |
+| **i2v 镜头比静图镜头糊一档** | i2v 只有 832×480。跑 `upscale.py --only <i2v镜号>` 重建到 1080p（见步骤 5.6） |
+| 镜头切换生硬 | `video.json` 加 `"overlap_ms": 150` 做声音跨切点，`make_video.py` 会自动把音频拎成独立轨；换景那一刀会闪白 |
 
 ## 资源管理（强制）
 

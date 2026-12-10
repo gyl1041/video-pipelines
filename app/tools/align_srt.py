@@ -5,8 +5,11 @@
   逐幕音频 -> 逐词时间戳 -> 把切分后的每条字幕落到对应词边界
 用法: <skill venv python> tools\align_srt.py <项目目录> [每条最大字数] [gap_ms] [幕数上限]
       py tools\align_srt.py projects\novel\changye\ep01
-      给了 gap_ms 就按 dur+gap 累积换算到视频时间轴（与 make_video 渲染一致）
-      幕数上限用于 --limit 试渲染：只看 cues.json 的前 N 幕，避免字幕超出成片
+
+时间轴只有两个来源，优先级从高到低：
+  ① out/props.json 里每一幕的 audioStartFrame（Remotion 实际用的音频起点）—— 唯一真源
+  ② 旧模式兜底：按 dur+gap 累积（gap_ms 为 None 时直接用 cues.json 的 TTS 时间轴）
+幕数上限用于 --limit 试渲染：只看 cues.json 的前 N 幕，避免字幕超出成片
 """
 import json
 import sys
@@ -63,19 +66,42 @@ def main():
     if limit > 0:
         cues = cues[:limit]
 
+    # 视频时间轴：优先读 props.json 的 audioStartFrame —— 那是 Remotion 真正把音频
+    # 放上去的位置。旧版在这里用 dur+gap 自己推算，一旦走短剧 J-cut 模式
+    # （画面每幕只前进 dur、音频提前 overlap 进入），字幕就会每幕晚 gap+overlap，
+    # 第 6 幕偏 1.4s、17 幕偏 4s 以上，末尾几句直接落到成片外面，
+    # 表现就是「语音和画面没问题，但字幕对不上、有的台词像没读」。
+    starts, fps, total_ms = None, 30.0, 0.0
+    props = ep_dir / "out" / "props.json"
+    if props.exists():
+        try:
+            pj = json.loads(props.read_text(encoding="utf-8-sig"))
+            fps = float(pj.get("fps") or 30)
+            psc = pj.get("scenes") or []
+            starts = [int(s.get("audioStartFrame") or 0) / fps * 1000.0 for s in psc]
+            total_ms = sum(int(s.get("durationInFrames") or 0) for s in psc) / fps * 1000.0
+            print(f"[align] 时间轴取自 props.json（{len(starts)} 幕，{fps:g}fps，"
+                  f"跨切点 {pj.get('overlapFrames', 0)/fps*1000:.0f}ms）")
+        except Exception as e:
+            print(f"[align] props.json 读取失败（{e}），退回 dur+gap 推算")
+            starts, total_ms = None, 0.0
+
     from faster_whisper import WhisperModel
     model = WhisperModel(MODEL, device="cpu", compute_type="int8")
 
     split_cue = load_chunks()
     rows, idx, vstart = [], 1, 0
-    for c in cues:
+    for n, c in enumerate(cues):
         wav = ep_dir / "out" / "audio" / f"cue-{c['i']:02d}.wav"
         chunks = split_cue(c["text"], max_chars)
         cue_dur = c["dur"] / 1000.0
-        # gap_ms 给了就换到视频时间轴（与 make_video 渲染的 dur+gap 对齐），否则沿用 TTS 时间轴
-        base = vstart if gap_ms is not None else c["start"]
-        if gap_ms is not None:
+        if starts is not None and n < len(starts):
+            base = starts[n]
+        elif gap_ms is not None:
+            base = vstart
             vstart += c["dur"] + gap_ms
+        else:
+            base = c["start"]
         s0, s1, words = 0.0, cue_dur, []
         if wav.exists():
             try:
@@ -104,7 +130,13 @@ def main():
             t1 = min(max(bounds[k + 1], t0), cue_dur)
             if t1 - t0 < 0.3:
                 t1 = min(cue_dur, t0 + 0.3)
-            rows.append(f"{idx}\n{ts(base + t0*1000)} --> {ts(base + t1*1000)}\n{ch}")
+            a, b = base + t0 * 1000, base + t1 * 1000
+            # 别让最后一条越过片尾：超出部分观众根本看不到，等于「这句没读」
+            if total_ms and a > total_ms - 120:
+                a = max(0.0, total_ms - 320)
+            if total_ms and b > total_ms - 60:
+                b = max(a + 300, total_ms - 60)
+            rows.append(f"{idx}\n{ts(a)} --> {ts(b)}\n{ch}")
             idx += 1
             prev_end = t1
         print(f"[align] {c['i']:02d} 语音 {s0:.2f}~{s1:.2f}s / {len(chunks)} 条")

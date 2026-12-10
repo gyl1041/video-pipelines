@@ -24,11 +24,47 @@ import wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, __import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)), "_vendor"))
+_here = __import__("os").path.dirname(__import__("os").path.abspath(__file__))
+sys.path.insert(0, __import__("os").path.join(_here, "_vendor"))
 sys.stdout.reconfigure(encoding="utf-8")
 import make_whiteboard as wb  # noqa: E402
 
 GAP_MS = 260
+
+# IndexTTS 情绪向量 8 维顺序（见 indextts/infer_v2_5.py normalize_emo_vec）
+EMO_DIMS = ("happy", "angry", "sad", "afraid", "disgusted", "melancholic", "surprised", "calm")
+EMO_ALIAS = {
+    "高兴": "happy", "开心": "happy", "怒": "angry", "生气": "angry", "愤怒": "angry",
+    "悲": "sad", "伤心": "sad", "难过": "sad", "怕": "afraid", "害怕": "afraid",
+    "厌恶": "disgusted", "嫌弃": "disgusted", "低落": "melancholic", "压抑": "melancholic",
+    "意外": "surprised", "惊讶": "surprised", "平静": "calm", "冷静": "calm",
+}
+
+
+def emo_vector_of(spec):
+    """把 shots.json 里的 emo 写法转成 8 维向量：
+       "angry" / "愤怒"  -> 单一情绪 0.8
+       {"calm":0.3,"angry":0.5} -> 混合
+       [0.1,0,0,0,0,0,0,0.3]    -> 直接用
+       缺省 -> None（沿用参考音频本身的情绪，这是"全片一个调"的老路）
+    """
+    if spec is None or spec == "":
+        return None
+    if isinstance(spec, (list, tuple)):
+        v = [float(x) for x in spec]
+        return v if len(v) == len(EMO_DIMS) else None
+    if isinstance(spec, str):
+        spec = {spec: 0.8}
+    if not isinstance(spec, dict):
+        return None
+    vec = [0.0] * len(EMO_DIMS)
+    for k, x in spec.items():
+        name = EMO_ALIAS.get(k, k)
+        if name not in EMO_DIMS:
+            print(f"[tts] 未知情绪 {k}，已忽略（可用 {', '.join(EMO_DIMS)}）")
+            continue
+        vec[EMO_DIMS.index(name)] = float(x)
+    return vec if any(vec) else None
 
 
 def main():
@@ -50,8 +86,12 @@ def main():
     # 音色映射
     for s in shots:
         sp = s.get("speaker", "旁白")
-        s["_voice"] = chars.get(sp, {}).get("voice", narrator)
-        s["_speed"] = chars.get(sp, {}).get("speed", speed)
+        ch = chars.get(sp, {})
+        s["_voice"] = ch.get("voice", narrator)
+        s["_speed"] = ch.get("speed", speed)
+        # 角色默认情绪；单镜 emo 可覆盖（不写就一直沿用参考音频情绪 → 全片一个调）
+        s["_emo_default"] = ch.get("emo", series.get("voice_params", {}).get("emo"))
+        s["_emo_alpha"] = ch.get("emo_alpha", series.get("voice_params", {}).get("emo_alpha"))
         if not s.get("text"):
             raise SystemExit(f"[err] shot 缺 text: {s}")
 
@@ -80,9 +120,19 @@ def main():
             print(f"[tts] 音色 {voice} · {len(idxs)} 句")
             for i in idxs:
                 txt = shots[i]["text"]
+                # 情绪：单镜 emo > 角色 emo > 不控（沿用参考音频）
+                lcfg = cfg
+                vec = emo_vector_of(shots[i].get("emo") or shots[i].get("_emo_default"))
+                if vec is not None:
+                    lcfg = dict(cfg, emo_vector=vec)
+                    if shots[i].get("_emo_alpha") is not None:
+                        lcfg["emo_alpha"] = float(shots[i]["_emo_alpha"])
+                    if shots[i].get("emo_alpha") is not None:
+                        lcfg["emo_alpha"] = float(shots[i]["emo_alpha"])
+                    print(f"[tts] {i+1:02d} emo={lcfg['emo_vector']} a={lcfg.get('emo_alpha')}")
                 best = None
                 for attempt in range(3):
-                    data_bytes = wb.tts_line(cfg, txt, shots[i].get("_speed", speed))
+                    data_bytes = wb.tts_line(lcfg, txt, shots[i].get("_speed", speed))
                     p = out_audio / f"cue-{i+1:02d}.wav"
                     p.write_bytes(data_bytes)
                     with wave.open(str(p)) as w:

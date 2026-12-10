@@ -113,7 +113,12 @@ D:\APP\python\python.exe E:\AutoVideo\tools\make_video.py E:\AutoVideo\projects\
 ```powershell
 D:\APP\python\python.exe E:\AutoVideo\tools\i2v_gen.py E:\AutoVideo\projects\intro\<slug>\video.json --only 1
 ```
-3. 生成后该幕多出 `clip` / `clipFrames`，Remotion 自动播 `<OffthreadVideo>`；照常跑步骤 4 渲染，无需改代码。
+3. **超分（转了 i2v 就必须做）**：i2v 只有 832×480，不超分这段动态背景会明显比 Remotion 绘制的图形糊：
+```powershell
+D:\APP\python\python.exe E:\AutoVideo\tools\upscale.py E:\AutoVideo\projects\intro\<slug>\video.json --only 1
+```
+模型 `RealESRGAN_x4plus.pth` 走 ComfyUI，本机已在 `E:\sd-webui-aki-v4.10\models\RealESRGAN`（经 `extra_model_paths.yaml` 共享，无需下载）；约 3.6 秒/帧（3.5 秒镜头 ≈ 6 分钟），原地覆盖 `clip` 到 1920×1080。
+4. 生成后该幕多出 `clip` / `clipFrames`，Remotion 自动播 `<OffthreadVideo>`；照常跑步骤 4 渲染，无需改代码。
 
 引擎已内置：**Wan2.1 I2V-14B-480P 普通 fp8 + lightx2v 4 步蒸馏**（832×480，steps 4 / cfg 1.0 / shift 8.0，自动启停 ComfyUI，约 3.8 分钟/镜头）。
 ⚠️ **8G 卡 + comfy-aimdo 绝对禁用 `_scaled` 权重**（画面全花）；i2v 与 IndexTTS 也要串行（都吃 8G 显存），所以**先配音、再 i2v、最后渲染**。

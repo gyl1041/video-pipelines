@@ -40,6 +40,8 @@ def load_cfg(path: Path) -> dict:
     cfg.setdefault("speed", 1.0)
     cfg.setdefault("fps", 30)
     cfg.setdefault("gap_ms", 250)
+    # 给了 overlap_ms 就走短剧模式：句间不留静音，音频提前进入下一镜（J/L 切）
+    cfg.setdefault("overlap_ms", None)
     cfg.setdefault("min_frames", 75)
     sub = cfg.setdefault("subtitle", {})
     sub.setdefault("font_size", 18)
@@ -70,50 +72,93 @@ def load_cues(out_dir: Path):
     return json.loads((out_dir / "cues.json").read_text(encoding="utf-8"))
 
 
-def retime_to_video(cues, gap_ms: int, fps: int = 30):
-    """把 TTS 时间轴（幕间 150ms）重算到视频时间轴（幕间 gap_ms）。
+def retime_to_video(cues, gap_ms: int, fps: int = 30, overlap_ms=None):
+    """把 TTS 时间轴（幕间 150ms）重算到视频时间轴。
 
-    渲染时每幕时长 = dur + gap_ms，若字幕仍用 cues.json 的 start，会每幕累积
-    gap_ms-150 的偏差（14 幕 ≈ 2.4s）。这里统一换轴，供 SRT 使用。
+    两种模式：
+      · 旧模式（overlap_ms=None）：每幕 = dur + gap_ms，幕间留 gap_ms 静音。
+        14 幕能攒出 2.4s 偏差，所以必须换轴。
+      · 短剧模式（overlap_ms 给值）：画面不再留 gap，每幕 = dur；音频整体提前
+        overlap_ms 进入画面，于是上一句的尾巴会压到下一个镜头上（L-cut），
+        句与句之间没有静音，切点也不再有「顿一下」的空档。
 
-    cues 里带 frames 的（tts_block.py 产出，切点已吸附到帧边界）直接照帧推进：
-    毫秒取整后再乘 fps 会丢精度，短幕多的时候又能攒出可见漂移。
+    字幕时间 = 音频实际发声时间，所以两种模式都按音频起点算。
     """
     t = 0
     for c in cues:
-        c["start"] = t
-        c["end"] = t + c["dur"]
-        if c.get("frames"):
-            t += int(round(int(c["frames"]) / fps * 1000))
+        if overlap_ms is None:
+            c["start"] = t
+            c["end"] = t + c["dur"]
+            if c.get("frames"):
+                t += int(round(int(c["frames"]) / fps * 1000))
+            else:
+                t += c["dur"] + gap_ms
         else:
-            t += c["dur"] + gap_ms
+            start = max(0, t - int(overlap_ms))
+            c["start"] = start
+            c["end"] = start + c["dur"]
+            if c.get("frames"):
+                t += int(round(int(c["frames"]) / fps * 1000))
+            else:
+                t += c["dur"]
     return cues
 
 
-def build_props(cfg: dict, cues, out_dir: Path) -> Path:
+def build_props(cfg: dict, cues, out_dir: Path):
     fps = cfg["fps"]
     gap = cfg["gap_ms"]
+    overlap = cfg.get("overlap_ms")
     scenes = []
+    cursor = 0
     for i, sc in enumerate(cfg["scenes"]):
-        dur_ms = cues[i]["dur"] + gap
+        if overlap is not None:
+            # 短剧模式：镜头长度 = 台词长度，句间不留静音（静音是「生硬」的主因）
+            need = math.ceil(cues[i]["dur"] / 1000 * fps)
+        else:
+            need = math.ceil((cues[i]["dur"] + gap) / 1000 * fps)
         if cues[i].get("frames"):
             # tts_block.py 已经把音频切在帧边界上，帧数必须照抄，不能再按毫秒重算
             frames = int(cues[i]["frames"])
+        elif sc.get("clip"):
+            # 有 i2v 素材时不能用 min_frames 撑长：素材只有 1.2s，撑到 2.5s 只能慢放 0.5x，
+            # 既抖又把 MuseTalk 对好的口型拉长一倍。宁可留一小段末帧停住。
+            frames = need
         else:
-            frames = max(int(cfg["min_frames"]), math.ceil(dur_ms / 1000 * fps))
+            frames = max(int(cfg["min_frames"]), need)
         item = {k: v for k, v in sc.items() if k not in ("narration",)}
         item["durationInFrames"] = frames
         item["audio"] = f"audio/scene-{i+1:02d}.wav"
+        # 音频绝对起点（帧）：短剧模式下提前 overlap，实现跨切点
+        ofs = int(round(int(overlap) / 1000 * fps)) if overlap is not None else 0
+        item["audioStartFrame"] = max(0, cursor - ofs)
         scenes.append(item)
+        cursor += frames
     props = {
         "title": cfg.get("title", ""),
         "scenes": scenes,
+        # fps 也写进去：align_srt.py 靠 audioStartFrame/fps 还原音频时间轴，
+        # 这是字幕和音频唯一可靠的对齐依据（别再自己用 dur+gap 猜）。
+        "fps": fps,
+        "overlapFrames": int(round(int(overlap) / 1000 * fps)) if overlap is not None else 0,
     }
     p = out_dir / "props.json"
     p.write_text(json.dumps(props, ensure_ascii=False, indent=1), encoding="utf-8")
     total = sum(s["durationInFrames"] for s in scenes) / fps
-    log(f"[props] {len(scenes)} 幕，总长 {total:.1f}s -> {p}")
-    return p
+    mode = f"短剧跨切点 {overlap}ms" if overlap is not None else f"幕间留白 {gap}ms"
+    log(f"[props] {len(scenes)} 幕，总长 {total:.1f}s（{mode}）-> {p}")
+    return p, total
+
+
+def srt_last_ms(srt: Path) -> int:
+    """取 SRT 里最后一个结束时间码（毫秒）。用来判断字幕是否和成片时长对得上。"""
+    import re
+    last = 0
+    for line in srt.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+        m = re.search(r"-->\s*(\d+):(\d+):(\d+),(\d+)", line)
+        if m:
+            h, mi, s, ms = (int(x) for x in m.groups())
+            last = ((h * 60 + mi) * 60 + s) * 1000 + ms
+    return last
 
 
 def render(props: Path, out_mp4: Path, browser: Path):
@@ -253,20 +298,30 @@ def main():
     else:
         cues = build_tts(cfg, out_dir, args.keep_tts)
 
-    cues = retime_to_video(cues, cfg["gap_ms"], cfg["fps"])
-    props = build_props(cfg, cues, out_dir)
+    cues = retime_to_video(cues, cfg["gap_ms"], cfg["fps"], cfg.get("overlap_ms"))
+    props, total_sec = build_props(cfg, cues, out_dir)
     raw = out_dir / "raw.mp4"
     if not args.no_render:
         render(props, raw, Path(args.browser))
 
     if not args.no_sub and raw.exists():
         if args.use_srt and (out_dir / "subtitle.srt").exists():
-            log("[sub] 复用已有 subtitle.srt（tts_block 产出，时间轴精确）")
-            srt = out_dir / "subtitle.srt"
+            # 复用前必须校验时长：subtitle.srt 可能是上一次跑全片留下的，
+            # 烧到这一版（镜头数/长度都变了）就是「字幕和语音对不上」的元凶。
+            last = srt_last_ms(out_dir / "subtitle.srt")
+            if abs(last / 1000 - total_sec) > max(1.5, total_sec * 0.05):
+                log(f"[sub] subtitle.srt 已过期（末条 {last/1000:.1f}s vs 成片 {total_sec:.1f}s），按当前台词重新生成")
+                srt = write_srt(cues, out_dir, max_chars)
+            else:
+                log("[sub] 复用已有 subtitle.srt（时长一致，时间轴精确）")
+                srt = out_dir / "subtitle.srt"
         elif args.align:
             AWSPY = Path(os.environ["USERPROFILE"]) / ".openclaw/workspace/skills/skill-video-subtitles/.venv/Scripts/python.exe"
             if AWSPY.exists():
                 log("[align] 强制对齐中 ...")
+                # gap_ms 只是兜底：align_srt.py 会优先读 out/props.json 的 audioStartFrame
+                # （那是上面 build_props 刚写出的、Remotion 真正用的音频起点），
+                # 短剧 J-cut 模式也能对上轴。
                 subprocess.run([str(AWSPY), str(ROOT / "tools" / "align_srt.py"), str(out_dir.parent),
                                 str(max_chars), str(cfg["gap_ms"]), str(len(cfg["scenes"]))], check=False)
                 srt = out_dir / "subtitle.srt"

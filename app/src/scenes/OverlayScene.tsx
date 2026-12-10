@@ -16,10 +16,11 @@ export const OverlayScene: React.FC<{
   src: string;
   clip?: string;
   clipFrames?: number;
+  clipFps?: number;
   elements?: El[];
   darken?: boolean;
   zoom?: boolean;
-}> = ({ src, clip, clipFrames, elements = [], darken = true, zoom = true }) => {
+}> = ({ src, clip, clipFrames, clipFps, elements = [], darken = true, zoom = true }) => {
   const frame = useCurrentFrame();
 
   return (
@@ -28,6 +29,7 @@ export const OverlayScene: React.FC<{
         src={src}
         clip={clip}
         clipFrames={clipFrames}
+        clipFps={clipFps}
         motion={zoom ? "zoomIn" : "still"}
         base={1.05}
         span={0.07}

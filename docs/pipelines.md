@@ -1,6 +1,6 @@
-# AutoVideo 三套流水线方案（v1）
+# AutoVideo 四套流水线方案（v2）
 
-> 引擎共用：Remotion（逐帧渲染）+ 本地 GPT-SoVITS（配音）+ ffmpeg（合成/烧字幕）+ SD WebUI（出图）
+> 引擎共用：Remotion（逐帧渲染）+ 本地 TTS（Edge / IndexTTS / GPT-SoVITS）+ ffmpeg（合成/烧字幕）+ ComfyUI（出图 / i2v / 超分）+ MuseTalk（口型）
 > 差别只在**编排层**：画面从哪来、每幕怎么切、状态记什么。
 
 ---
@@ -122,7 +122,7 @@ final.mp4
 
 ## 2.5 图生视频增强层（i2v，2026-12-10 新增）
 
-> 三套流水线**共用**的可选增强：把已出的静态图变成**真动态片段**（云飘、发丝/衣角摆动、镜头真实推进），替代 Remotion 的 Ken Burns 假运镜。**只给少数英雄镜头（每集 3~6 个）用**，整片全转极慢。
+> 四套流水线**共用**的可选增强：把已出的静态图变成**真动态片段**（云飘、发丝/衣角摆动、镜头真实推进），替代 Remotion 的 Ken Burns 假运镜。**P1~P3 只给少数英雄镜头（每集 3~6 个）用**，整片全转极慢；**P4 短剧每镜都用**。
 
 ### 流程位置
 
@@ -138,6 +138,8 @@ D:\APP\python\python.exe E:\AutoVideo\tools\i2v_gen.py E:\AutoVideo\projects\sci
 
 完成后镜头会多出 `clip` / `clipFrames`，Remotion 的 ImageScene / ShotScene / OverlayScene 自动改用 `<OffthreadVideo>` 播放（镜头片段更短会 `<Loop>` 循环，更长由镜头时长裁掉）。**不改 Remotion 代码也能用**——组件已内置支持。
 
+> 🔴 **转了 i2v 就必须跟着超分**。i2v 只出 832×480，成片是 1920×1080，直接拉就是 2.25 倍 bicubic，整张脸糊一档。跑完 i2v 接着跑 `tools/upscale.py`（Real-ESRGAN 重建边缘），详见 **§2.7**。P4 短剧还要在 i2v 与超分之间插一层 **§2.6 口型同步**。
+
 ### 引擎与参数（内置默认）
 
 | 项 | 值 |
@@ -151,6 +153,58 @@ D:\APP\python\python.exe E:\AutoVideo\tools\i2v_gen.py E:\AutoVideo\projects\sci
 ### ⚠️ 硬坑（2026-12-10 花屏事故）
 
 8G 显卡 + comfy-aimdo 环境下**绝对不能用 `_scaled` 权重**（`*_fp8_scaled.safetensors`，aimdo 的 host_buffer 读不了 → 每帧全花屏）。必须普通 `fp8_e4m3fn` 或 GGUF int8/int4。i2v 与 SD / TTS 严格串行（都吃 8G），ComfyUI 加载约占 15.6G 内存；跑完 `i2v_gen.py` 自动关闭。
+
+---
+
+## 2.6 口型同步层（MuseTalk，2026-12-10 新增）
+
+> **只 P4 短剧用**（每镜都是人物对话）。P1/P2/P3 是旁白推文，没有对口型需求。
+
+把 i2v 出来的片段按该镜的配音重新绘制嘴型，让人物真的在"说这句话"。
+
+```powershell
+D:\APP\python\python.exe E:\AutoVideo\tools\lipsync.py E:\AutoVideo\projects\shortdrama\<名>\ep01\video.json --only 2,3,4
+```
+
+| 项 | 值 |
+|---|---|
+| 引擎 | MuseTalk v15（`D:\MuseTalk`，自带 venv，独立于主 Python） |
+| 贴图分辨率 | **嘴部区域固定 256×256**（这条决定了超分顺序） |
+| 输入 | `<ep_dir>/out/audio/cue-NN.wav` + `public/clips/<ep>/scene-NN.mp4` |
+| 加工 | 片段按 `音频时长 + 0.25s` 对齐（`--tail` 可调；短了用 `tpad` 末帧停住补，长了直接截）→ 同步 → 剥音轨 → 覆盖原 clip → 回写 `clipFrames` / `lipSynced` |
+| 速度 | 预热后约 55 秒/镜 |
+| 显存 | **实测 7.7/8.2G**，必须独占总显存——起它之前先杀 ComfyUI |
+
+跳过规则：`sc.lip === false`（空镜/无嘴镜头）、无 `clip`、已 `lipSynced` 且没加 `--force`。
+
+> ⚠️ **clip 比台词短不会失败，但会看出破绽**。`trim_clip()` 用 `tpad=stop_mode=clone` 把末帧**冻住**补齐（日志会出现 `cue-06.wav 1.24s → scene-06.mp4 (0.97s)` 这种），所以不会截断；但补齐那段画面是静止的，说长句时看起来会"卡一下"。想要干净就把该镜的 i2v 重出得更长，或缩短台词。
+
+## 2.7 超分层（Real-ESRGAN，2026-12-10 新增）
+
+> 解决用户反馈的"人物在对口型但嘴巴是模糊的"。根因不在 MuseTalk 参数，而在 **i2v 只有 832×480**。所有 i2v 片段（P1~P4 的 `clip`）都需要它。
+
+```powershell
+D:\APP\python\python.exe E:\AutoVideo\tools\upscale.py E:\AutoVideo\projects\shortdrama\<名>\ep01\video.json --only 1,2,3,4,5,6
+```
+
+| 项 | 值 |
+|---|---|
+| 模型 | `RealESRGAN_x4plus.pth`（本机在 `E:\sd-webui-aki-v4.10\models\RealESRGAN`，经 `E:\ComfyUI\ComfyUI\extra_model_paths.yaml` 共享给 ComfyUI，**无需下载**） |
+| 工作流 | `UpscaleModelLoader` → `LoadImage` → `ImageUpscaleWithModel` → `ImageScale(lanczos, 1920×1080)` → `SaveImage` |
+| 后端 | ComfyUI HTTP API（复用 `short_drama.start_comfy`，aimdo 开） |
+| 加工 | 抽帧 → 逐帧批量提交 → 轮询 `/history/<pid>` → 按原顺序重编号 → `libx264 -crf 16 -pix_fmt yuv420p` 覆盖原 clip → 写 `upscaled: true` / `upscaleModel` |
+| 速度 | 832×480 一帧约 3.6 秒（8G 卡实测），一个 3.5 秒镜头（104 帧）约 6 分钟 |
+| 兼容 | 已超分的镜头默认跳过，`--force` 重跑 |
+
+### 🔴 顺序死规矩
+
+```
+i2v_gen  →  lipsync  →  upscale  →  render
+```
+
+**绝不能反**：MuseTalk 的嘴部贴图固定 256×256。先超分到 1080p 再贴嘴，等于把 256 的模糊重新盖回清晰的画面上，超分白做。
+
+> 超分只恢复细节和锐度，**救不回结构错误**。手指融合、歪脸的镜头还是得重出。
 
 ---
 
@@ -236,20 +290,56 @@ shots.json(每镜含 i2v_prompt) ──tools/short_drama.py──▶
   ① tts_multi.py        多角色配音 → video.json(type=shot)+cues（回填 i2v_prompt/style/negative）
   ② sd_gen.py --engine sdxl   每镜关键帧（Juggernaut + FaceID；此阶段 ComfyUI 关 aimdo）
   ③ i2v_gen.py --all    所有镜头→动态片段（Wan2.1+lightx2v；此阶段 ComfyUI 开 aimdo）
-  ④ make_video.py --no-tts --align   Remotion 播 clip 拼接 + 烧字幕
-  ⑤ qc.py               抽帧质检
+  ④ lipsync.py          MuseTalk v15 重绘嘴型（先杀 ComfyUI 独占显存）
+  ⑤ upscale.py          Real-ESRGAN 832×480 → 1920×1080（必须在 ④ 之后）
+  ⑥ make_video.py --no-tts --align   Remotion 播 clip 拼接 + 烧字幕
+  ⑦ qc.py               抽帧质检
 final.mp4（~1 分钟）
 ```
 
 ### 入口 / 模板 / skill
-- 工具：`tools/short_drama.py`（`--stage all|tts|stills|i2v|render|qc`，`--only` 局部重跑）。
+- 工具：`tools/short_drama.py`（`--stage all|tts|stills|i2v|lipsync|upscale|render|qc`，`--only` 局部重跑，`--force` 重做）。
 - 模板：`projects/shortdrama/_template/`（series.json + ep01/shots.json + README，含 13 镜雨夜悬疑示例《最后一单》）。
 - Claude skill：`~/.claude/skills/video-shortdrama/SKILL.md`。
+
+### 定稿细节（2026-12-10 试片验收）
+
+**① wardrobe 是硬约束，不是提示词**。FaceID 只锁脸，锁不住帽子和衣着——同一角色跨镜头换装/掉帽子就出在这。`series.json` 的 `characters.<cast>` 必须写 `wardrobe`，`_patch_video_from_shots()` 会把它拼进每镜 `visual`：
+
+```json
+"秦禹": { "ref": "chars/qinyu.png", "wardrobe": "wearing a worn faded charcoal wool jacket over a plain grey shirt" }
+```
+写单品要**具体可画**：颜色 + 材质 + 位置。只写 "police uniform" 会漂；写 "dark navy uniform with stiff epaulettes + peaked cap + gold collar insignia" 才稳。
+
+**② 口型 → 超分，顺序不可反**。MuseTalk v15 嘴部贴图**固定 256×256**；先超分再贴嘴等于把 256 的糊盖回清晰画面。`short_drama.py` 的 stage 顺序已钉死，单独重跑也必须 `--stage lipsync` 在 `--stage upscale` 之前。详见 §2.6 / §2.7。
+
+**③ 转场 = 声音跨切点 + 换景闪白**（红果式）。用户反馈"视频之间转换太生硬"：
+- 两个参数写在 **`video.json` 顶上**（不是 make_video 的命令行参数）：
+  ```json
+  { "gap_ms": 260, "overlap_ms": 150, ... }
+  ```
+  `gap_ms` 由 `tts_multi.py --gap 260` 生成；`overlap_ms` 需手写（默认 `null` = 旧模式，幕间留静音）。
+- `overlap_ms` 的语义是 **L-cut**：画面不再留 gap，每幕 = 台词时长；**音频整体提前** `overlap_ms` 进入画面——于是上一句的尾巴会压到下一个镜头上（声音先过切点，画面还在上一镜）。画面本身仍是硬切。
+- `src/Main.tsx`：`overlapFrames > 0` 时切到 `crossCut` 模式，音频走顶层绝对 `<Sequence from={audioStartFrame} durationInFrames={镜长 + overlap}>` 而不是挂在画面 `<Series>` 内。
+- `WhiteFlash` 4 帧（≈133ms@30fps），只在 `i > 0 && scene.scene !== scenes[i-1].scene` 时触发——**换场景才闪，同场景连切不闪**，所以 `scene` 字段要按地点老实填（本项目 3 个 location，6 镜试片只在 1→2 闪一次）。
+- 调参：闪白干扰对话就减 `overlap_ms` 到 120；节奏拖沓就减 `gap_ms`。
+
+**④ 台词没念出来 / 字幕和语音对不上**。四处根因：
+
+1. **字幕轴和音频轴不是同一条轴**（短剧模式必中，2026-12-10 修）。`retime_to_video()` 在短剧模式下画面每幕只前进 `dur`、音频再整体提前 `overlap_ms`；而 `align_srt.py` 原先自己按 `dur + gap_ms` 推算，等于字幕比音频每晚 `gap + overlap`，越走越晚——6 镜试片末条片已偏 1.45 秒、并越过片尾（观众看到的最后一句就"没读出来"）。现在 `make_video.py` 把 `fps` 写进 `props.json`，`align_srt.py` 直接读每幕的 `audioStartFrame` 换算，不再自己猜；`dur + gap` 只作 props.json 缺失时的兜底。
+2. 改过台词但没重跑 TTS → `cues.json` / `srt_last_ms` 陈旧，`--align` 拿旧时间轴对齐。
+3. 分镜超 30 字 / 超 5 秒，i2v 81 帧封顶塞不下。
+4. clip 短于台词会被 `tpad` 冻帧补齐（时间轴能对上，但那样段是静止画面，长句看着"卡一下"）。
+
+改完台词一律 `--stage tts` 重跑，再 `--stage i2v`、`--stage lipsync`、`--stage upscale`、`--stage render`。
 
 ### 硬约束
 - 每镜台词 ≤30 字、镜头 ≤5 秒（i2v 单镜封顶 81 帧）；长台词拆镜。
 - 手部近景别当主角、脸部大特写少做 i2v（会眨眼闪烁）——构图规避。
-- 8G 两套 ComfyUI 模式自动切换（静帧关 aimdo / i2v 开 aimdo），全程串行。
+- 8G 两套 ComfyUI 模式自动切换（静帧关 aimdo / i2v 开 aimdo；超分开 aimdo），全程串行。
+- **MuseTalk 独占显存 7.7/8.2G**：`stage_lipsync` 会先 `kill_comfy()`，手动跑 `lipsync.py` 前也要杀。
+- **clip 时长 ≥ 该镜台词时长**。短了不会失败（`trim_clip()` 用 `tpad` 冻住末帧补齐到"音频 + 0.25s"），但补齐那段是静止画面，长句会看出"卡一下"。
+- 超分只恢复细节和锐度，**救不回结构错误**（手指融合、歪脸还是得重出）。
 - **竖屏 9:16（红果标准）为改造项**：需在 `src\Root.tsx` 新增 1080×1920 Composition 并让 `make_video`/`short_drama` 传宽高；完成前 P4 出横屏。
 
 ---
@@ -287,6 +377,9 @@ final.mp4（~1 分钟）
 | P3 分镜自动切分 | ⏳ 由 Agent 写 shots.json（格式见 _template） |
 | P3 IP-Adapter FaceID（参考图一致性） | ✅ 2026-12-10 SDXL FaceID PlusV2 跑通（权重 0.62，构图自由） |
 | **图生视频增强层 `tools/i2v_gen.py`**（Wan2.1 fp8 + lightx2v，镜头图→动态片段，Remotion 自动播放） | ✅ 2026-12-10 跑通 |
+| **口型同步 `tools/lipsync.py`**（MuseTalk v15，按该镜台词重绘嘴型） | ✅ 2026-12-10 跑通（5/5 镜） |
+| **超分 `tools/upscale.py`**（Real-ESRGAN，832×480 → 1920×1080） | ✅ 2026-12-10 跑通 |
+| **转场**（声音跨切点 `overlap_ms` + 换景闪白 `WhiteFlash`） | ✅ 2026-12-10 接入 `Main.tsx` |
 
 ## 已实现状态补充（i2v，2026-12-10）
 

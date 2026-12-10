@@ -1,5 +1,13 @@
 import React from "react";
-import { AbsoluteFill, Audio, Series, staticFile } from "remotion";
+import {
+  AbsoluteFill,
+  Audio,
+  Sequence,
+  Series,
+  interpolate,
+  staticFile,
+  useCurrentFrame,
+} from "remotion";
 import { Background } from "./components/Background";
 import { Title } from "./scenes/Title";
 import { Bullets } from "./scenes/Bullets";
@@ -28,13 +36,13 @@ export type Scene = {
   text?: string;
   author?: string;
   cta?: string;
-  steps?: { title: string; desc?: string }[];
   columns?: { title: string; items: string[]; color?: string }[];
   unit?: string;
   total?: number;
   src?: string;
   clip?: string;
   clipFrames?: number;
+  clipFps?: number;
   motion?: "zoomIn" | "zoomOut" | "panLeft" | "panRight" | "panUp" | "still";
   scrim?: boolean;
   from?: number[];
@@ -48,6 +56,10 @@ export type Scene = {
   speaker?: string;
   camera?: string;
   steps?: { title: string; desc?: string; color?: string }[];
+  /** 场景标识（如 loc-office）。相邻两镜不同 → 换景，切点加闪白 */
+  scene?: string;
+  /** 音频绝对起点（帧）。给了就说明走短剧跨切点，音频不再跟着镜头内 0 帧起 */
+  audioStartFrame?: number;
 };
 
 export type MainProps = {
@@ -55,6 +67,8 @@ export type MainProps = {
   subtitle?: string;
   scenes: Scene[];
   showProgress?: boolean;
+  /** 音频提前量（帧）。>0 时启用绝对音频轨 + 跨切点 */
+  overlapFrames?: number;
 };
 
 const RenderScene: React.FC<{ scene: Scene; index: number; total: number }> = ({
@@ -83,6 +97,7 @@ const RenderScene: React.FC<{ scene: Scene; index: number; total: number }> = ({
           src={scene.src || ""}
           clip={scene.clip}
           clipFrames={scene.clipFrames}
+          clipFps={scene.clipFps}
           motion={scene.motion as any}
           title={scene.title}
           scrim={scene.scrim !== false}
@@ -117,6 +132,7 @@ const RenderScene: React.FC<{ scene: Scene; index: number; total: number }> = ({
           src={scene.src || ""}
           clip={scene.clip}
           clipFrames={scene.clipFrames}
+          clipFps={scene.clipFps}
           elements={scene.elements || []}
           darken={scene.darken !== false}
         />
@@ -127,6 +143,7 @@ const RenderScene: React.FC<{ scene: Scene; index: number; total: number }> = ({
           src={scene.src || ""}
           clip={scene.clip}
           clipFrames={scene.clipFrames}
+          clipFps={scene.clipFps}
           speaker={scene.speaker}
           camera={scene.camera}
           elements={scene.elements || []}
@@ -139,15 +156,34 @@ const RenderScene: React.FC<{ scene: Scene; index: number; total: number }> = ({
   }
 };
 
-export const MainVideo: React.FC<MainProps> = ({ scenes }) => {
-  let frameCursor = 0;
+/** 换景闪白：4 帧白场迅速褪掉。短剧只在换场景处用，切镜之间保持硬切不变慢。 */
+const FLASH_FRAMES = 4;
+
+const WhiteFlash: React.FC<{ frames: number }> = ({ frames }) => {
+  const f = useCurrentFrame();
+  const opacity = interpolate(f, [0, frames], [0.85, 0], { extrapolateRight: "clamp" });
+  return <AbsoluteFill style={{ background: "#fff", opacity, pointerEvents: "none" }} />;
+};
+
+export const MainVideo: React.FC<MainProps> = ({ scenes, overlapFrames = 0 }) => {
+  // 画面轨道起点（帧）
+  const starts: number[] = [];
+  let cursor = 0;
+  for (const s of scenes) {
+    starts.push(cursor);
+    cursor += s.durationInFrames;
+  }
+  // overlapFrames>0 才启用「音频独立轨 + 跨切点」；否则保持旧的幕内音频
+  const crossCut = overlapFrames > 0;
+
   return (
     <AbsoluteFill>
       <Background />
       <Series>
         {scenes.map((scene, i) => {
-          const from = frameCursor;
-          frameCursor += scene.durationInFrames;
+          // 相邻两镜 scene 不同 = 换景，才闪；同场景正反打保持硬切
+          const needFlash =
+            i > 0 && !!scene.scene && scene.scene !== scenes[i - 1].scene;
           return (
             <Series.Sequence
               key={i}
@@ -156,10 +192,11 @@ export const MainVideo: React.FC<MainProps> = ({ scenes }) => {
             >
               <AbsoluteFill>
                 <RenderScene scene={scene} index={i} total={scenes.length} />
-                {scene.audio ? (
+                {!crossCut && scene.audio ? (
                   <Audio src={staticFile(scene.audio)} startFrom={0} />
                 ) : null}
               </AbsoluteFill>
+              {needFlash ? <WhiteFlash frames={FLASH_FRAMES} /> : null}
               {/* 右下角进度提示 */}
               <div
                 style={{
@@ -199,6 +236,22 @@ export const MainVideo: React.FC<MainProps> = ({ scenes }) => {
           );
         })}
       </Series>
+      {/* 短剧跨切点：音频轨独立排布，起点可以落在画面切点之前，
+          于是上一句尾巴压到下一镜开头（L-cut），句间没有静音空档 */}
+      {crossCut
+        ? scenes.map((scene, i) =>
+            scene.audio ? (
+              <Sequence
+                key={`audio-${i}`}
+                from={scene.audioStartFrame ?? starts[i]}
+                durationInFrames={scene.durationInFrames + overlapFrames}
+                layout="none"
+              >
+                <Audio src={staticFile(scene.audio)} />
+              </Sequence>
+            ) : null,
+          )
+        : null}
     </AbsoluteFill>
   );
 };

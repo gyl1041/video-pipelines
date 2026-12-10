@@ -12,6 +12,8 @@
   tts_multi.py  -> 多角色配音 + 生成 video.json(type=shot)
   sd_gen.py --engine sdxl -> 每镜关键帧（Juggernaut 写实底模 + IP-Adapter FaceID）
   i2v_gen.py --all -> 把**所有**镜头首帧转成动态片段（Wan2.1 + lightx2v 4步）
+  lipsync.py    -> MuseTalk 重绘嘴型（**必须**在 upscale 之前，贴图固定 256x256）
+  upscale.py    -> RealESRGAN 把 832x480 重建到 1920x1080（消除 i2v 的糊和噪）
   make_video.py -> Remotion 拼接 + 烧字幕（ShotScene 播 clip）
   qc.py -> 抽帧质检
 
@@ -22,7 +24,7 @@
 用法:
   py tools\\short_drama.py projects\\shortdrama\\<名>\\shots.json                # 全流程
   py tools\\short_drama.py projects\\shortdrama\\<名>\\shots.json --stage tts     # 只配音
-  ...   --stage stills | i2v | render | qc
+  ...   --stage stills | i2v | lipsync | upscale | render | qc
   ...   --only 3,5 --force --keep
 """
 import argparse
@@ -122,29 +124,47 @@ def _patch_video_from_shots(shots_path):
     # 场景表（跨镜头背景一致性）
     series_p = ep_dir.parent / "series.json"
     locations = {}
+    characters = {}
+    neg_extra = ""
     if series_p.exists():
         try:
-            locations = json.loads(series_p.read_text(encoding="utf-8-sig")).get("locations", {}) or {}
+            sj = json.loads(series_p.read_text(encoding="utf-8-sig"))
+            locations = sj.get("locations", {}) or {}
+            characters = sj.get("characters", {}) or {}
+            neg_extra = (sj.get("negative_extra") or "").strip()
         except Exception:
             locations = {}
     for idx, sc in enumerate(video.get("scenes", [])):
         if idx >= len(shots):
             break
         sh = shots[idx]
-        for k in ("i2v_prompt", "i2v_seed", "style", "negative", "camera", "on_screen"):
+        for k in ("i2v_prompt", "i2v_seed", "style", "negative", "camera", "on_screen", "lip"):
             if sh.get(k) is not None:
                 sc[k] = sh[k]
         # 同场景 → 同环境前缀 + 同 seed（背景连贯）
         loc = locations.get(sh.get("scene"))
         if loc:
             prefix = ", ".join(x for x in (loc.get("env", ""), loc.get("palette", "")) if x)
-            if prefix:
+            # 幂等：重复跑回填不会把环境前缀叠两遍
+            if prefix and prefix not in (sc.get("visual") or ""):
                 sc["visual"] = (prefix + ", " + (sc.get("visual") or "")).strip(", ")
             if loc.get("seed") is not None and sh.get("seed") is None:
                 sc["seed"] = loc["seed"]
             sc["scene"] = sh.get("scene")
+        # 服装也必须是硬约束：FaceID 只锁脸，不锁衣服。
+        # 不把 wardrobe 写进每一镜的 prompt，警帽这种单品就会时有时无。
+        cast = sh.get("cast") or ([sc.get("speaker")] if sc.get("speaker") else [])
+        ward = ", ".join(
+            characters[c]["wardrobe"] for c in cast
+            if c in characters and characters[c].get("wardrobe")
+        )
+        if ward and ward not in (sc.get("visual") or ""):
+            sc["visual"] = (sc.get("visual", "") + ", " + ward).strip(", ")
+        if cast:
+            sc["cast"] = list(cast)
     video.setdefault("style", "realistic")   # Juggernaut 写实底模
-    video.setdefault("negative", SDXL_NEG)
+    # 负面词：系列级 negative_extra（反日系/反塑料皮）污染所有镜头，单镜 negative 仍可覆盖
+    video["negative"] = ", ".join(x for x in (SDXL_NEG, neg_extra) if x)
     vj.write_text(json.dumps(video, ensure_ascii=False, indent=2), encoding="utf-8")
     log(f"回填 i2v_prompt/style/negative/scene(场景一致性) -> {vj.name}")
 
@@ -175,6 +195,27 @@ def stage_i2v(video_json, only, force, keep):
     run("i2v_gen.py", *args)
 
 
+def stage_lipsync(video_json, only, force, keep):
+    # MuseTalk 要独占 8G：先杀 ComfyUI（i2v 阶段刚跑完，服务可能还在）
+    kill_comfy()
+    args = [video_json]
+    if only:
+        args += ["--only", only]
+    if force:
+        args += ["--force"]
+    run("lipsync.py", *args)
+
+
+def stage_upscale(video_json, only, force):
+    # 必须在 lipsync 之后：MuseTalk 贴图固定 256x256，先超分等于把糊放大
+    args = [video_json]
+    if only:
+        args += ["--only", only]
+    if force:
+        args += ["--force"]
+    run("upscale.py", *args)
+
+
 def stage_render(video_json):
     run("make_video.py", video_json, "--no-tts", "--align")
 
@@ -190,7 +231,8 @@ def stage_qc(ep_dir):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("shots", help="projects/shortdrama/<名>/.../shots.json")
-    ap.add_argument("--stage", choices=["all", "tts", "stills", "i2v", "render", "qc"], default="all")
+    ap.add_argument("--stage", choices=["all", "tts", "stills", "i2v", "lipsync", "upscale",
+                                        "render", "qc"], default="all")
     ap.add_argument("--only", default="", help="逗号分隔幕号，传 stills/i2v 局部重跑")
     ap.add_argument("--force", action="store_true", help="i2v 已有片段也重出")
     ap.add_argument("--keep", action="store_true", help="不关 TTS/ComfyUI 进程")
@@ -200,7 +242,8 @@ def main():
     ep_dir = Path(shots).parent
     video_json = str(ep_dir / "video.json")
 
-    stages = [args.stage] if args.stage != "all" else ["tts", "stills", "i2v", "render", "qc"]
+    stages = ([args.stage] if args.stage != "all"
+              else ["tts", "stills", "i2v", "lipsync", "upscale", "render", "qc"])
     log(f"计划阶段: {' -> '.join(stages)}")
 
     for st in stages:
@@ -215,6 +258,14 @@ def main():
             if not Path(video_json).exists():
                 raise SystemExit("[err] 缺 video.json")
             stage_i2v(video_json, args.only, args.force, args.keep)
+        elif st == "lipsync":
+            if not Path(video_json).exists():
+                raise SystemExit("[err] 缺 video.json")
+            stage_lipsync(video_json, args.only, args.force, args.keep)
+        elif st == "upscale":
+            if not Path(video_json).exists():
+                raise SystemExit("[err] 缺 video.json")
+            stage_upscale(video_json, args.only, args.force)
         elif st == "render":
             stage_render(video_json)
         elif st == "qc":

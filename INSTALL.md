@@ -1,6 +1,6 @@
 # AutoVideo 安装与模型清单（全栈）· v2（2026-12-10 定稿）
 
-> 本文是**从零复现**这套本地视频流水线（P1 内容介绍 / P2 科普 / P3 小说推文）的完整手册：
+> 本文是**从零复现**这套本地视频流水线（P1 内容介绍 / P2 科普 / P3 小说推文 / P4 短剧）的完整手册：
 > 每个组件干什么、放哪个目录、从哪下（含下载地址）、怎么启动、8G 显存怎么排布。
 >
 > 工程根：`E:\AutoVideo` · ComfyUI：`E:\ComfyUI\ComfyUI` · 素材/成片：`E:\whiteboard\`
@@ -23,16 +23,20 @@
         │        └─ 手部近景 → 可接 FaceDetailer(hand_yolov8+SAM) 修手（大近景仍不保证）
         │
         ├─ 图生视频(可选)：ComfyUI(Wan2.1 I2V-14B fp8 + lightx2v 4步)  只给英雄镜头
+        │        ├─ 口型同步(P4 必做)：MuseTalk v15   ← 必须在超分之前
+        │        └─ 超分(转了 i2v 就必做)：Real-ESRGAN   ← 必须在口型之后
         │
         └─ Remotion 逐帧渲染(场景/运镜/字幕) + ffmpeg 烧字幕 → final.mp4
 ```
 
 | 层 | 组件 | 是否必需 |
 |---|---|---|
-| 渲染 | Node.js + Remotion 4 + Microsoft Edge（当无头内核） | 必需（P1/P2/P3 都靠它出片） |
+| 渲染 | Node.js + Remotion 4 + Microsoft Edge（当无头内核） | 必需（四套都靠它出片） |
 | 配音 | Edge-TTS / IndexTTS-2.5 / GPT-SoVITS | 必需其一 |
 | 出图 | ComfyUI + SDXL 底模 + FaceID | P2/P3 必需；P1 不需要 |
 | 动效 | Wan2.1 I2V + lightx2v | 可选增强 |
+| 口型 | MuseTalk v15（独立 venv） | 仅 P4 短剧 |
+| 超分 | Real-ESRGAN（ComfyUI 节点） | 转了 i2v 就必需 |
 | 合成 | ffmpeg / ffprobe | 必需 |
 
 ---
@@ -68,7 +72,7 @@ D:\APP\python\python.exe -m pip install -U edge-tts faster-whisper modelscope pi
 
 ---
 
-## 3. Remotion 工程（P1/P2/P3 出片引擎）
+## 3. Remotion 工程（四套出片引擎）
 
 ```powershell
 cd E:\AutoVideo
@@ -176,6 +180,34 @@ D:\APP\python312\python.exe -m pip install torch torchvision torchaudio --index-
 | InstantID ControlNet | `ControlNetModel\diffusion_pytorch_model.safetensors` | 同上（object_info 里是反斜杠路径） |
 | antelopev2 | insightface antelopev2 | ModelScope `AI-ModelScope/antelopev2` |
 
+### 5.7 口型同步：MuseTalk v15（P4 必做）
+
+根目录 `D:\MuseTalk`，**带自己的 venv**（`venv\Scripts\python.exe`），和主 Python 完全隔离（它要 torch 2.x + cu121，跟主环境冲突）。权重放 `D:\MuseTalk\app\models\`：
+
+| 组件 | 文件 | 大小 |
+|---|---|---|
+| v1.5 unet | `musetalkV15\unet.pth` + `musetalkV15\musetalk.json` | 3.4G |
+| SD VAE | `sd-vae\diffusion_pytorch_model.bin` | 0.3G |
+| Whisper（音频特征） | `whisper\pytorch_model.bin` | 1.5G |
+| DWPose（姿态） | `dwpose\dw-ll_ucoco_384.pth` | 0.2G |
+| face-parse | `face-parse-bisent\79999_iter.pth`、`resnet18-5c106cde.pth` | 0.1G |
+
+> 一键下载：`D:\MuseTalk\dl_weights.bat`。工具封装：`E:\AutoVideo\tools\lipsync.py`。
+> 参数（已固化）：`--unet_model_path ./models/musetalkV15/unet.pth` · `--version v15` · **batch=4**（默认 8 在 8G 上 OOM）。
+> 🔴 **嘴部贴图固定 256×256** → 超分必须排在口型之后，否则等于把 256 的糊重新盖回清晰画面。
+
+### 5.8 超分：Real-ESRGAN（转了 i2v 就必做）
+
+| 组件 | 文件 | 放置目录 | 地址 |
+|---|---|---|---|
+| Real-ESRGAN 4× 模型 | `RealESRGAN_x4plus.pth` | `E:\sd-webui-aki-v4.10\models\RealESRGAN\` | https://github.com/xinntao/Real-ESRGAN/releases |
+
+**本机已有，无需另下**。ComfyUI 靠 `E:\ComfyUI\ComfyUI\extra_model_paths.yaml` 把 sd-webui 的 `models/RealESRGAN` 映射成 `upscale_models`，所以在 ComfyUI 里能直接读到。
+
+> 工作流：`UpscaleModelLoader` → `ImageUpscaleWithModel` → `ImageScale(lanczos, 1920×1080)`。工具封装：`E:\AutoVideo\tools\upscale.py`。
+> 校验：`curl http://127.0.0.1:8188/object_info/UpscaleModelLoader` 的 `model_name` 里应含 `RealESRGAN_x4plus.pth`
+> ⚠️ 新版 ComfyUI 的 `/object_info` 返回 `["COMBO", {"options": [...]}]`，旧版是 `[["a.pth", ...]]`。`upscale.py` 两种都认，自己写客户端时注意区别。
+
 ---
 
 ## 6. TTS 三套（按显存/需求选）
@@ -199,9 +231,11 @@ D:\APP\python312\python.exe -m pip install torch torchvision torchaudio --index-
 | IndexTTS `server.py` | ~5~6G | `ensure_indextts` 自动启停 |
 | ComfyUI SDXL 出图 | 8G | `sd_gen.py` 用完（手动起服务则手动关） |
 | ComfyUI Wan I2V | 8G + ~15.6G 内存 | `i2v_gen.py` 跑完自动 kill |
+| ComfyUI 超分 | 8G（aimdo 开） | `upscale.py` 自己起、跑完自己 kill |
+| MuseTalk v15 | **实测 7.7/8.2G** | `lipsync.py` 跑前先 `kill_comfy()` |
 | Remotion/ffmpeg | CPU | 自行退出 |
 
-**铁律**：`配置 → TTS → SD 出图 → I2V → 渲染`，任意两步不同时开。异常中断先：
+**铁律**：`配置 → TTS → SD 出图 → I2V → 口型 → 超分 → 渲染`，任意两步不同时开。异常中断先：
 ```powershell
 Get-CimInstance Win32_Process | ? { $_.CommandLine -match 'launch.py|api.py|IndexTTS.*server.py|ComfyUI.*main.py|main.py --listen' } | % { taskkill /PID $_.ProcessId /T /F }
 ```
@@ -215,7 +249,9 @@ Get-CimInstance Win32_Process | ? { $_.CommandLine -match 'launch.py|api.py|Inde
 2. **人脸锁**：同脚本 B_face 段（FaceID 0.62），脸端正、构图自由。
 3. **图生视频**：关 SDXL 服务 → 起 aimdo 服务 → `D:\APP\python\python.exe E:\ComfyUI\i2v3.py`，A_env 段 3.5 分钟出 4 秒动态。
 4. **TTS**：`tools\voice_sample.py --voice edge:zh-CN-YunjianNeural`。
-5. **出片**：`tools\make_video.py projects\demo\video.json --limit 2`。
+5. **口型**（P4）：先 `taskkill` 掉 ComfyUI → `tools\lipsync.py <shortdrama video.json> --only 2`，看片子嘴型是否跟台词同步，日志应打印 `MuseTalk 输出 ... 帧`。
+6. **超分**：`tools\upscale.py <video.json> --only 1 --dry-run` 先看模型认不认；正式跑后 `ffprobe` 出的宽高应是 1920×1080。
+7. **出片**：`tools\make_video.py projects\demo\video.json --limit 2`。
 
 ---
 
@@ -226,6 +262,15 @@ Get-CimInstance Win32_Process | ? { $_.CommandLine -match 'launch.py|api.py|Inde
 3. **图生视频脸部特写**：Wan I2V 对**近脸特写会眨眼 flicker + 脸部轻微变形** → 脸部特写镜头**少动或干脆用静帧**；环境/中景/全景最稳。
 4. **ComfyUI 两套启动参数**（§4）别混。
 5. **代理**：`127.0.0.1:7897`（vortex），非 7890；HF 大流量会被 egress 限流 → 优先 ModelScope。
+6. **对口型时嘴糊**（P4 用户实拍）：根因不是 MuseTalk 参数，而是 **i2v 只有 832×480**，拉到 1080p 后整张脸都糊。解法是 i2v 之后接 Real-ESRGAN（§5.8/§2.7），**不能靠调 MuseTalk 参数**。
+7. **镜头切换生硬**：硬切 + 音频各自起头 = 断裂感。定稿方案是"声音跨切点 + 换景闪白"：`video.json` 写 `"gap_ms": 260, "overlap_ms": 150`（`gap_ms` 也可由 `tts_multi.py --gap 260` 生成），`Main.tsx` 在换 `scene` 的那一刀加 4 帧白闪。详见 `PIPELINES.md` §3B。
+8. **同一角色掉帽子/换衣服**：FaceID 只锁脸不锁衣着。`series.json` 的每个角色必须写 `wardrobe`（颜色 + 材质 + 位置写具体），会被拼进每镜 prompt。
+9. **台词没念出来 / 字幕对不上**，按可能性排序：
+   - **字幕轴 ≠ 音频轴**（短剧 L-cut 模式必中，2026-12-10 修）。`align_srt.py` 原来自行按 `dur + gap_ms` 推算时间轴，但短剧模式画面每幕只前进 `dur`、音频再提前 `overlap_ms`，于是字幕每晚 `gap + overlap`：6 镜试片末条偏 1.45 秒并越过片尾。现在 `make_video.py` 把 `fps` 写进 `props.json`，`align_srt.py` 直接按每幕 `audioStartFrame` 换算，日志会打印 `[align] 时间轴取自 props.json（…）`；没打印就是退回了旧推算，检查 `out/props.json` 是否存在。
+   - 改台词后没重跑 TTS，`cues.json` 陈旧。
+   - clip 比台词短：`trim_clip()` 会用 `tpad` 冻住末帧补齐（不会失败，但画面会"卡一下"），想干净就重出更长的 i2v。
+
+   改台词一律 `--stage tts` → `--stage i2v` → `--stage lipsync` → `--stage upscale` 重跑。
 
 ---
 

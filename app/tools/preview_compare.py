@@ -9,7 +9,7 @@ import argparse
 import sys
 from pathlib import Path
 
-ROOT = Path(r"E:\AutoVideo")
+ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, __import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)), "_vendor"))
 sys.stdout.reconfigure(encoding="utf-8")
 import sd_lineart as sl  # noqa: E402

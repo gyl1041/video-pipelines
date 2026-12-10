@@ -7,16 +7,17 @@ export const ImageScene: React.FC<{
   src: string;
   clip?: string;
   clipFrames?: number;
+  clipFps?: number;
   motion?: Motion;
   title?: string;
   scrim?: boolean;
-}> = ({ src, clip, clipFrames, motion = "zoomIn", title, scrim = true }) => {
+}> = ({ src, clip, clipFrames, clipFps, motion = "zoomIn", title, scrim = true }) => {
   const frame = useCurrentFrame();
   const titleIn = interpolate(frame, [4, 22], [0, 1], { extrapolateRight: "clamp" });
 
   return (
     <AbsoluteFill style={{ background: "#F5EBD7", overflow: "hidden" }}>
-      <MotionBg src={src} clip={clip} clipFrames={clipFrames} motion={motion} base={1.05} span={0.1} />
+      <MotionBg src={src} clip={clip} clipFrames={clipFrames} clipFps={clipFps} motion={motion} base={1.05} span={0.1} />
       {scrim ? (
         <AbsoluteFill
           style={{

@@ -85,7 +85,10 @@ def build_prompt(p: str, style: str, loras) -> str:
     style_word = {
         "2.5d": "cinematic illustration, soft light, detailed",
         "gufeng": "chinese guofeng illustration, ink wash atmosphere",
-        "realistic": "photorealistic, natural light, 35mm",
+        # 写实档：不要写成 "semi-realistic 2.5d / smooth / polished"，那套词会出日系 2.5D 偶像脸
+        "realistic": ("photorealistic cinematic film still, shot on 35mm, natural imperfect skin with "
+                      "visible pores, no makeup, no beauty retouching, hard cold overcast daylight, "
+                      "muted cold color grade, subtle film grain"),
         "anime": "flat anime illustration, clean lines, cel shading",
     }.get(style, "illustration")
     tags = " ".join(lora_tag(l["name"], l.get("weight", 0.8)) for l in (loras or []))
@@ -202,6 +205,10 @@ def main():
                 vis = sc["visual"]
                 if face.get("appearance"):
                     vis = f"{face['appearance']}, {vis}"
+                # 服装锁死：同一角色每镜都用同一句服装描述，且位置固定紧跟外形，
+                # 否则 SDXL 会按每镜不同构图把外套"重新随机"一遍（全片衣服颜色不一致）
+                if face.get("wardrobe"):
+                    vis = f"{vis}, {face['wardrobe']}"
                 prompt = build_prompt(vis, style, lora_cfg)
                 seed = sc.get("seed")
                 if seed is None:

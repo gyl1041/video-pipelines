@@ -15,5 +15,7 @@
   "tts_host": "http://127.0.0.1:16860",
 
   "index_home": "E:\\IndexTTS",
-  "index_host": "http://127.0.0.1:16861"
+  "index_host": "http://127.0.0.1:16861",
+
+  "musetalk_home": "D:\\MuseTalk"
 }

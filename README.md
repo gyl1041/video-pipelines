@@ -1,8 +1,8 @@
 # 🎬 video-pipelines · 本地零 API 费视频流水线
 
-把 **Claude Skills** 变成一套任何人都能下载、安装并运行的开源**视频自动生产流水线**。三套流水线共用一套引擎：
+把 **Claude Skills** 变成一套任何人都能下载、安装并运行的开源**视频自动生产流水线**。四套流水线共用一套引擎：
 
-> **Remotion（代码出画面 / 逐帧渲染） + 本地 TTS 配音 + ffmpeg 合成/烧字幕 + SD 出图 + ComfyUI 图生视频**
+> **Remotion（代码出画面 / 逐帧渲染） + 本地 TTS 配音 + ffmpeg 合成/烧字幕 + SD 出图 + ComfyUI 图生视频 + MuseTalk 口型 + Real-ESRGAN 超分**
 
 每支视频只需写一份 `video.json`，剩下全自动。默认全部跑在**本机**，不花 API 钱，不上传素材。
 
@@ -11,11 +11,13 @@
 | **P1 Intro** | 介绍 / 讲解 / 汇报 / 课程 / 产品 PPT 风 | Remotion 图形（零出图） |
 | **P2 Science** | 科普 / 原理 / 机制拆解 | ComfyUI 出图（一句一画）+ Remotion 图解叠加 |
 | **P3 Novel** | 小说推文 / 连载剧情 / 多角色 | ComfyUI 角色一致出图（FaceID+修手）+ 多角色配音 + 运镜 |
-| ⭐ **i2v 增强层** | 以上三套均可选 | 把静态图变**真动态**片段（Wan2.1 图生视频） |
+| **P4 Shortdrama** | 类红果一分钟全动态短剧 | 每镜都 i2v + MuseTalk 口型 + 超分 |
+| ⭐ **i2v 增强层** | 以上四套均可选 | 把静态图变**真动态**片段（Wan2.1 图生视频） |
+| ⭐ **超分层** | 转了 i2v 就必做 | i2v 只出 832×480，Real-ESRGAN 重建到 1080p |
 
-> **出图/视频统一走 ComfyUI**：`sd_gen.py` 默认 `--backend auto` —— ComfyUI 在线就用它（P2 无参考→hires+LoRA；P3 有角色参考→IP-Adapter FaceID + FaceDetailer 修脸/修手），否则自动回退 SD WebUI(A1111)。图像与 i2v 共用同一套 ComfyUI 服务。装法见 [INSTALL.md](INSTALL.md) 第 4.3 节。
+> **出图/视频统一走 ComfyUI**：`sd_gen.py` 默认 `--backend auto` —— ComfyUI 在线就用它（P2 无参考→hires+LoRA；P3 有角色参考→IP-Adapter FaceID + FaceDetailer 修脸/修手），否则自动回退 SD WebUI(A1111)。图像 / i2v / 超分共用同一套 ComfyUI 服务。装法见 [INSTALL.md](INSTALL.md) 第 4.3 节。
 
-配套的三份交互式 Claude Skill 在 [`docs/skills/`](docs/skills)：`video-intro` / `video-science` / `video-novel`。
+配套的四份交互式 Claude Skill 在 [`docs/skills/`](docs/skills)：`video-intro` / `video-science` / `video-novel` / `video-shortdrama`。
 
 ---
 
@@ -101,22 +103,26 @@ video-pipelines/
 
 ---
 
-## 🧩 三套流水线一句话说明
+## 🧩 四套流水线一句话说明
 
 - **P1 内容介绍**：写 `video.json`（标题/要点/流程/图表/四宫格/时间轴场景），Remotion 直接渲染成片。无需出图。
 - **P2 科普**：写分镜（每幕 narration + visual prompt）→ `sd_gen.py` 批量出图 → `make_video.py` 渲染 + 叠加图解（标注/箭头/数字/射线/粒子）。
 - **P3 小说推文**：`shots.json`（每镜 speaker/text/visual/camera）→ 多角色配音 `tts_multi.py` → 角色一致出图 `sd_gen.py` → 渲染 → `novel_close.py` 回写 `series.json`。**跨集一致性**靠 series.json。
-- **i2v 增强**：在 `video.json` 给关键镜头加 `"i2v": true`，出图后 `i2v_gen.py --only N` 把这些图转成真动态片段，Remotion 自动播放。**只给英雄镜头用**（每片 3~6 个）。
+- **P4 短剧**：`shots.json` → 配音 → 每镜出关键帧 → **每镜都 i2v** → **MuseTalk 口型** → **Real-ESRGAN 超分** → Remotion 拼接 + 烧字幕。
+- **i2v 增强**：在 `video.json` 给关键镜头加 `"i2v": true`，出图后 `i2v_gen.py --only N` 把这些图转成真动态片段，Remotion 自动播放。P1~P3 **只给英雄镜头用**（每片 3~6 个），P4 每镜都用。
+- **超分**：`upscale.py` 把 i2v 的 832×480 重建到 1920×1080。**只要转了 i2v 就必须跟一步超分**，否则整张脸糊一档。P4 里必须排在 MuseTalk 之后（MuseTalk 嘴部贴图固定 256×256）。
 
 细节见 [`docs/pipelines.md`](docs/pipelines.md)。
 
 ---
 
-## ⚠️ 8G 显存 / ComfyUI 图生视频硬坑
+## ⚠️ 8G 显存硬坑
 
 - 图生视频请用 **Wan2.1 I2V-14B 普通 fp8（`fp8_e4m3fn`）** + **lightx2v 4 步蒸馏 LoRA**。
 - **千万别用 `_fp8_scaled` 权重**：在 comfy-aimdo 动态显存下会读出乱码，画面全花屏。详见 INSTALL「图生视频模型」。
-- SD / TTS / ComfyUI **严格串行**（都是 8G 显存）；脚本会自动启停，勿手动并发。
+- SD / TTS / i2v / 口型 / 超分 **严格串行**（都是 8G 显存）；脚本会自动启停，勿手动并发。
+- **MuseTalk 实测吃 7.7/8.2G**，起它之前必须先杀掉 ComfyUI（`lipsync.py` 会自动做）。
+- **顺序死规矩**：`i2v → lipsync → upscale → render`。反了超分就白做。
 
 ---
 
@@ -128,19 +134,27 @@ MIT。第三方工具（ComfyUI / SD WebUI / GPT-SoVITS / IndexTTS / Remotion / 
 
 | 流水线 | 用途 | 出图 | 动态 | 入口 |
 |---|---|---|---|---|
-| P1 内容介绍 | 讲解/汇报/PPT 风 | 否（纯 Remotion 图形） | 可选 i2v 背景 | 	ools/make_video.py |
-| P2 科普 | 原理图解 | ComfyUI/写实底模 | 可选英雄镜 i2v | 	ools/sd_gen.py + make_video.py |
-| P3 小说推文 | 连载/多角色/跨集一致 | ComfyUI + FaceID | 少量英雄镜 i2v | make_video.py 链 |
-| **P4 短剧（新）** | **类红果一分钟全动态短剧；文案可自动拆多集** | **ComfyUI + FaceID** | **每镜都 i2v** | **	ools/short_drama.py** |
+| P1 内容介绍 | 讲解/汇报/PPT 风 | 否（纯 Remotion 图形） | 可选 i2v 背景 | `tools/make_video.py` |
+| P2 科普 | 原理图解 | ComfyUI/写实底模 | 可选英雄镜 i2v | `tools/sd_gen.py` + `make_video.py` |
+| P3 小说推文 | 连载/多角色/跨集一致 | ComfyUI + FaceID | 少量英雄镜 i2v | `make_video.py` 链 |
+| **P4 短剧** | **类红果一分钟全动态短剧；文案可自动拆多集** | **ComfyUI + FaceID** | **每镜 i2v + 口型 + 超分** | **`tools/short_drama.py`** |
 
 ### P4 短剧（全动态 · ~1分钟）
-`powershell
+
+```powershell
 # 1)（可选）长文案自动拆成多集 + 生成场景表 locations + 各集 shots 骨架
 python tools/short_split.py 文案.txt --name <项目> --series <片名> --secs 60
 # 2) AI 细化 shots.json（每镜≤5s、visual/i2v_prompt/scene）后，一条命令出片：
 python tools/short_drama.py projects/shortdrama/<项目>/ep01/shots.json
-`
+# 只重跑某一段（例：改了台词 → tts → i2v → lipsync → upscale）
+python tools/short_drama.py <shots.json> --stage lipsync --only 2,3
+```
+
+链路：`tts → stills → i2v → lipsync → upscale → render → qc`，单跑用 `--stage tts|stills|i2v|lipsync|upscale|render|qc`。
+
 - **背景/场景一致**：series.json 的 locations 表，同地点镜头共用 scene 标签 → 同 env 前缀 + 同 seed。
-- 底模 **Juggernaut-XL-v9 写实 + IP-Adapter FaceID(权重0.62)**；图生视频 Wan2.1 I2V + lightx2v 4步。
+- **服饰一致**：`series.json` 每个角色必须写 `wardrobe`（颜色 + 材质 + 位置写具体），会被拼进每镜 prompt。FaceID 只锁脸、锁不住帽子和衣服。
+- **转场不硬**：`video.json` 里写 `"gap_ms": 260, "overlap_ms": 150` —— 声音先过切点、画面后换；换 `scene` 的那一刀自动加 4 帧白闪（`WhiteFlash`，同场景连切不闪）。
+- 底模 **Juggernaut-XL-v9 写实 + IP-Adapter FaceID(权重0.62)**；图生视频 Wan2.1 I2V + lightx2v 4步；口型 MuseTalk v15；超分 Real-ESRGAN。
 - 详细安装/模型/下载：INSTALL.md；方案：docs/pipelines.md；技能：docs/skills/video-shortdrama.md。
 

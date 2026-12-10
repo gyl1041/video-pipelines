@@ -108,6 +108,8 @@ def main():
     ap.add_argument("--shift", type=float, default=8.0)
     ap.add_argument("--motion-suffix", default="镜头运动自然流畅，画面稳定不抖",
                     help="给所有 i2v prompt 追加的运动描述；传空串关闭")
+    ap.add_argument("--interp-fps", type=int, default=30,
+                    help="把 16fps 片段光流补帧到该帧率（30=成片流畅；0=不补）")
     ap.add_argument("--force", action="store_true", help="已有 clip 也重出")
     ap.add_argument("--keep", action="store_true", help="跑完不关 ComfyUI")
     args = ap.parse_args()
@@ -177,8 +179,21 @@ def main():
             root = "output" if it.get("type") == "output" else "temp"
             src_mp4 = os.path.join(w.COMFY_ROOT, root, it.get("subfolder", ""), it["filename"])
             w.to_mp4(src_mp4, str(clip_abs), fps=FPS_I2V)
+            # 16fps → 30fps 光流补帧：Wan 直出 16fps，混进 30fps 时间轴会明显顿
+            if args.interp_fps and args.interp_fps > FPS_I2V:
+                tmp = str(clip_abs) + ".interp.mp4"
+                subprocess.run(
+                    [w.FFMPEG, "-y", "-v", "error", "-i", str(clip_abs),
+                     "-vf", f"minterpolate=fps={args.interp_fps}:mi_mode=mci:"
+                            "mc_mode=aobmc:me_mode=bidir:vsbmc=1",
+                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+                     "-pix_fmt", "yuv420p", tmp],
+                    check=True,
+                )
+                os.replace(tmp, str(clip_abs))
             sc["clip"] = clip_rel
             sc["clipFrames"] = frames
+            sc["clipFps"] = FPS_I2V   # 源帧率：Remotion 用 clipFrames/clipFps 换算真实时长
             cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
             log(f"{i:02d} -> {clip_rel} ({frames}f, {(time.time() - t0) / 60:.1f}min)")
     finally:
