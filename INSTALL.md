@@ -123,6 +123,34 @@ python main.py --listen 127.0.0.1 --port 8188
 ```
 - `config.json` 的 `comfy_root` / `comfy_py` 指过去。
 
+### 4.3 ComfyUI 人物一致性（P3 的 FaceID + 修脸修手，可选但推荐）
+
+P3 推文要在 ComfyUI 里做**跨镜同一张脸 + 修手**，需装 3 个自定义节点 + 模型（节点装进 `<ComfyUI>/custom_nodes/`）：
+
+```powershell
+cd <ComfyUI>\custom_nodes
+git clone https://github.com/cubiq/ComfyUI_IPAdapter_plus.git
+git clone https://github.com/ltdrdata/ComfyUI-Impact-Pack.git
+git clone https://github.com/ltdrdata/ComfyUI-Impact-Subpack.git
+# 用 ComfyUI 的 python 装依赖
+<ComfyUI>\python.exe -m pip install insightface onnxruntime opencv-python ultralytics segment-anything piexif dill
+```
+
+模型（放到对应目录）：
+| 文件 | 目录 | 来源 |
+|---|---|---|
+| `ip-adapter-faceid-plusv2_sd15.bin` + `..._lora.safetensors` | `models/ipadapter/` | HF `h94/IP-Adapter-FaceID` |
+| `buffalo_l/`（det_10g.onnx / w600k_r50.onnx / 1k3d68.onnx / 2d106det.onnx / genderage.onnx）| `models/insightface/models/buffalo_l/` | HF `deepghs/insightface` (buffalo_l/*) |
+| `face_yolov8m.pt`、`hand_yolov8s.pt` | `models/ultralytics/bbox/` | HF `Bingsu/adetailer` |
+| `sam_vit_b_01ec64.pth` | `models/sams/` | HF `ybelkada/segment-anything` (checkpoints/) |
+
+示例下载（走 hf-mirror，国内快）：
+```powershell
+$env:HF_ENDPOINT="https://hf-mirror.com"
+python -c "from huggingface_hub import hf_hub_download as d; d('h94/IP-Adapter-FaceID','ip-adapter-faceid-plusv2_sd15.bin',local_dir=r'<ComfyUI>\models\ipadapter'); d('h94/IP-Adapter-FaceID','ip-adapter-faceid-plusv2_sd15_lora.safetensors',local_dir=r'<ComfyUI>\models\ipadapter')"
+```
+> 无需 FaceID 时，`sd_gen.py` 会自动回退 A1111（`--backend a1111`）。默认 `--backend auto` 优先 ComfyUI。
+
 ---
 
 ## 5. 图生视频（i2v）模型 —— 重要

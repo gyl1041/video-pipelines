@@ -152,7 +152,8 @@ D:\APP\python\python.exe E:\AutoVideo\tools\sd_gen.py E:\AutoVideo\projects\nove
 D:\APP\python\python.exe E:\AutoVideo\tools\sd_gen.py E:\AutoVideo\projects\novel\<系列>\ep<NN>\video.json
 ```
 
-有 `speaker` 的镜头会自动套 FaceID 参考图；旁白空镜不套。跑完自动关 SD。
+有 `speaker` 的镜头会自动套 FaceID 参考图；旁白空镜不套。
+出图后端默认 `--backend auto`：**ComfyUI 在线就用 ComfyUI**（有角色 ref 时自动走 IP-Adapter FaceID + FaceDetailer 修脸/修手），否则回退 A1111。强制某端用 `--backend comfy` / `--backend a1111`。跑完自动关对应服务。
 
 ## 步骤 5.5 · 英雄镜头图生视频（可选，i2v）
 
