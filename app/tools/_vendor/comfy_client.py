@@ -190,6 +190,85 @@ class ComfyClient:
             if time.time() - t0 > timeout:
                 raise RuntimeError("generation timeout after %ss" % timeout)
 
+    def upload_image(self, path, overwrite=True):
+        """上传本地图片到 ComfyUI /upload/image，返回可被 LoadImage 引用的名字。"""
+        boundary = "----Comfy" + uuid.uuid4().hex
+        fn = os.path.basename(path)
+        with open(path, "rb") as f:
+            data = f.read()
+        body = b""
+        body += f"--{boundary}\r\n".encode()
+        body += f'Content-Disposition: form-data; name="image"; filename="{fn}"\r\n'.encode()
+        body += b"Content-Type: image/png\r\n\r\n" + data + b"\r\n"
+        body += f"--{boundary}\r\n".encode()
+        body += b'Content-Disposition: form-data; name="overwrite"\r\n\r\ntrue\r\n'
+        body += f"--{boundary}--\r\n".encode()
+        req = urllib.request.Request(BASE + "/upload/image", data=body,
+                                     headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return json.loads(r.read().decode()).get("name", fn)
+
+    def faceid_txt2img(self, prompt, ref_path, neg="", ckpt=None, seed=-1,
+                       width=512, height=768, steps=26, cfg=6.5,
+                       sampler="dpmpp_2m", scheduler="karras",
+                       weight=0.85, weight_faceidv2=1.0, lora_strength=0.6,
+                       detailer=False, face_model="bbox/face_yolov8m.pt",
+                       hand_model="bbox/hand_yolov8s.pt", sam_model="sam_vit_b_01ec64.pth",
+                       detail_denoise=0.4, out_prefix="comfy/faceid", timeout=900):
+        """IP-Adapter FaceID(plusv2) 出图，可选 FaceDetailer 修脸+修手。返回图片绝对路径。"""
+        if ckpt is None:
+            ckpt = self.list_checkpoints()[0]
+        if seed is None or seed < 0:
+            seed = int.from_bytes(os.urandom(4), "big") & 0x7FFFFFFF
+        name = self.upload_image(ref_path)
+        g = {"n": 0}
+        def nid():
+            g["n"] += 1
+            return str(g["n"])
+        wf = {}
+        ck = nid(); wf[ck] = {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ckpt}}
+        ul = nid(); wf[ul] = {"class_type": "IPAdapterUnifiedLoaderFaceID",
+                              "inputs": {"model": [ck, 0], "preset": "FACEID PLUS V2",
+                                         "lora_strength": float(lora_strength), "provider": "CUDA"}}
+        li = nid(); wf[li] = {"class_type": "LoadImage", "inputs": {"image": name}}
+        ia = nid(); wf[ia] = {"class_type": "IPAdapterFaceID",
+                              "inputs": {"model": [ul, 0], "ipadapter": [ul, 1], "image": [li, 0],
+                                         "weight": float(weight), "weight_faceidv2": float(weight_faceidv2),
+                                         "weight_type": "linear", "combine_embeds": "concat",
+                                         "start_at": 0.0, "end_at": 1.0, "embeds_scaling": "V only"}}
+        pos = nid(); wf[pos] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": [ck, 1]}}
+        negn = nid(); wf[negn] = {"class_type": "CLIPTextEncode", "inputs": {"text": neg, "clip": [ck, 1]}}
+        lat = nid(); wf[lat] = {"class_type": "EmptyLatentImage", "inputs": {"width": int(width), "height": int(height), "batch_size": 1}}
+        ks = nid(); wf[ks] = {"class_type": "KSampler",
+                              "inputs": {"seed": int(seed), "steps": int(steps), "cfg": float(cfg),
+                                         "sampler_name": sampler, "scheduler": scheduler, "denoise": 1.0,
+                                         "model": [ia, 0], "positive": [pos, 0], "negative": [negn, 0], "latent_image": [lat, 0]}}
+        dec = nid(); wf[dec] = {"class_type": "VAEDecode", "inputs": {"samples": [ks, 0], "vae": [ck, 2]}}
+        img = [dec, 0]
+        if detailer:
+            det = nid(); wf[det] = {"class_type": "UltralyticsDetectorProvider", "inputs": {"model_name": face_model}}
+            det2 = nid(); wf[det2] = {"class_type": "UltralyticsDetectorProvider", "inputs": {"model_name": hand_model}}
+            sam = nid(); wf[sam] = {"class_type": "SAMLoader", "inputs": {"model_name": sam_model, "device_mode": "AUTO"}}
+            def fdnode(bdet, imgref):
+                n = nid()
+                wf[n] = {"class_type": "FaceDetailer",
+                         "inputs": {"image": imgref, "model": [ia, 0], "clip": [ck, 1], "vae": [ck, 2],
+                                    "guide_size": 512.0, "guide_size_for": True, "max_size": 1024.0,
+                                    "seed": int(seed), "steps": 20, "cfg": float(cfg),
+                                    "sampler_name": sampler, "scheduler": scheduler,
+                                    "positive": [pos, 0], "negative": [negn, 0], "denoise": float(detail_denoise),
+                                    "feather": 6, "noise_mask": True, "force_inpaint": True,
+                                    "bbox_threshold": 0.5, "bbox_dilation": 12, "bbox_crop_factor": 3.0,
+                                    "sam_detection_hint": "center-1", "sam_dilation": 0, "sam_threshold": 0.93,
+                                    "sam_bbox_expansion": 0, "sam_mask_hint_threshold": 0.7,
+                                    "sam_mask_hint_use_negative": "False", "drop_size": 10,
+                                    "bbox_detector": [bdet, 0], "wildcard": "", "cycle": 1, "sam_model_opt": [sam, 0]}}
+                return [n, 0]
+            img = fdnode(det, img)   # 修脸
+            img = fdnode(det2, img)  # 修手
+        sv = nid(); wf[sv] = {"class_type": "SaveImage", "inputs": {"images": img, "filename_prefix": out_prefix}}
+        return self._run(wf, timeout=timeout)
+
     # ---------- generation ----------
     def txt2img(self, prompt, neg="", width=512, height=512, steps=24, cfg=7.0,
                 ckpt=None, seed=-1, sampler="euler", scheduler="normal",

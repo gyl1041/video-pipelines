@@ -74,8 +74,8 @@ def main():
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--only", default="")
     ap.add_argument("--seed", type=int, default=-1)
-    ap.add_argument("--backend", choices=["a1111", "comfy"], default="a1111",
-                    help="出图后端：a1111=SD WebUI（默认，含 FaceID），comfy=ComfyUI（P2 推荐，hires+LoRA）")
+    ap.add_argument("--backend", choices=["auto", "comfy", "a1111"], default="auto",
+                    help="出图后端：auto=ComfyUI 在线就用它否则回退 a1111（默认），comfy=强制 ComfyUI，a1111=强制 SD WebUI")
     ap.add_argument("--skip-existing", action="store_true",
                     help="已有图就跳过（几百张要跑很久，崩了能接着跑）")
     args = ap.parse_args()
@@ -123,7 +123,14 @@ def main():
     hires_scale = float(cfg.get("hires_scale", 2.0))
     hires_denoise = float(cfg.get("hires_denoise", 0.35))
 
-    use_comfy = (args.backend == "comfy")
+    backend = args.backend
+    if backend == "auto":
+        try:
+            use_comfy = sl._comfy().is_up()
+        except Exception:
+            use_comfy = False
+    else:
+        use_comfy = (backend == "comfy")
     if use_comfy:
         sl.ensure_comfy()
         pid, started = None, False
@@ -179,17 +186,27 @@ def main():
                 steps = sc.get("steps", cfg.get("steps", 26))
                 if use_comfy:
                     neg_txt = sc.get("negative", cfg.get("negative", NEG))
-                    if ref is not None:
-                        print(f"[sd] {i:02d} 注意：comfy 后端暂不支持 FaceID，已忽略参考图（P3 仍建议 --backend a1111）")
-                    loras_list = [(l["name"], float(l.get("weight", 0.8))) for l in (lora_cfg if isinstance(lora_cfg, list) else [])]
                     cc = sl._comfy()
-                    outp = cc.txt2img(
-                        prompt, neg=neg_txt, width=base_w, height=base_h, steps=steps,
-                        cfg=float(sc.get("cfg", cfg.get("cfg", 6.5))), ckpt=model, seed=seed,
-                        sampler="dpmpp_2m", scheduler="karras", loras=loras_list,
-                        hires=True, hires_scale=hires_scale, hires_denoise=hires_denoise,
-                        out_prefix=f"comfy/{proj}/{i:02d}",
-                    )
+                    if ref is not None:
+                        outp = cc.faceid_txt2img(
+                            prompt, ref_path=str(ref), neg=neg_txt, ckpt=model, seed=seed,
+                            width=base_w, height=base_h, steps=steps,
+                            cfg=float(sc.get("cfg", cfg.get("cfg", 6.5))),
+                            sampler="dpmpp_2m", scheduler="karras",
+                            weight=float(face.get("faceid_weight", 0.85)),
+                            detailer=bool(face.get("detailer", True)),
+                            out_prefix=f"comfy/{proj}/{i:02d}",
+                        )
+                        print(f"[sd] {i:02d} [comfy+FaceID] ref={ref.name}")
+                    else:
+                        loras_list = [(l["name"], float(l.get("weight", 0.8))) for l in (lora_cfg if isinstance(lora_cfg, list) else [])]
+                        outp = cc.txt2img(
+                            prompt, neg=neg_txt, width=base_w, height=base_h, steps=steps,
+                            cfg=float(sc.get("cfg", cfg.get("cfg", 6.5))), ckpt=model, seed=seed,
+                            sampler="dpmpp_2m", scheduler="karras", loras=loras_list,
+                            hires=True, hires_scale=hires_scale, hires_denoise=hires_denoise,
+                            out_prefix=f"comfy/{proj}/{i:02d}",
+                        )
                     img = sl.Image.open(outp).convert("RGB")
                     if img.size != (1920, 1080):
                         img = img.resize((1920, 1080), sl.Image.LANCZOS)

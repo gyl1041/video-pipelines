@@ -68,7 +68,10 @@ E:\AutoVideo\projects\<pipeline>\<项目名>\
 
 **用途**：原理讲解、自然/历史/技术科普。**每句文案都有对应画面，关键概念要"演"出来**。
 
-> **出图后端（2026-12-10 起可选）**：`tools/sd_gen.py` 支持 `--backend comfy` 用 **ComfyUI** 出图（hires 二遍放大 + LoRA + 指定底模，与 i2v 共用一套 ComfyUI 服务）。P2 科普**推荐 `--backend comfy`**；P3 因需 IP-Adapter FaceID，暂用默认 `--backend a1111`（FaceID 迁移到 ComfyUI 见后续计划）。默认值仍是 `a1111` 向后兼容。
+> **出图后端（2026-12-10 起可选）**：`tools/sd_gen.py` 支持 `--backend auto|comfy|a1111`（默认 **auto**：ComfyUI 在线就用它，否则回退 A1111）。ComfyUI 后端：
+> - **无角色参考**（P2 科普）→ hires 二遍放大 + LoRA + 指定底模；
+> - **有角色参考**（P3 推文）→ 自动走 **IP-Adapter FaceID(plusv2) + FaceDetailer 修脸/修手**，跨镜保持同一张脸。
+> 与 i2v 共用一套 ComfyUI 服务。需要装 3 个插件 + 模型（见 INSTALL/「ComfyUI 人物一致性」）。
 
 ### 核心原则（针对"读 PPT"的病）
 1. **一句一画**：每幕至少一张专属画面，禁止连续两幕纯文字。
