@@ -1,0 +1,19 @@
+{
+  "ffmpeg": "E:\\ffmpeg-5.1.2-essentials_build\\bin\\ffmpeg.exe",
+  "ffprobe": "E:\\ffmpeg-5.1.2-essentials_build\\bin\\ffprobe.exe",
+  "npx": "",
+  "browser": "",
+
+  "comfy_root": "E:\\ComfyUI\\ComfyUI",
+  "comfy_py": "D:\\APP\\python312\\python.exe",
+  "comfy_url": "http://127.0.0.1:8188",
+
+  "sd_home": "E:\\sd-webui-aki-v4.10",
+  "sd_host": "http://127.0.0.1:7860",
+
+  "tts_home": "E:\\GPT-SoVITS",
+  "tts_host": "http://127.0.0.1:16860",
+
+  "index_home": "E:\\IndexTTS",
+  "index_host": "http://127.0.0.1:16861"
+}

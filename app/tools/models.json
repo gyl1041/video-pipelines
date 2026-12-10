@@ -1,0 +1,388 @@
+{
+ "sd_models": [
+  {
+   "name": "黑暗寿司 2.5D 大颗寿司2.5D - v4.0_V4.0.safetensors",
+   "label": "黑暗寿司 2.5D v4.0",
+   "size_gb": 2.24,
+   "tags": [
+    "2.5d",
+    "cinematic",
+    "通用"
+   ],
+   "recommend_for": [
+    "科普场景图",
+    "末世/都市剧情",
+    "默认首选"
+   ],
+   "resolution": [
+    896,
+    504
+   ],
+   "steps": 28,
+   "cfg": 6.5,
+   "note": "综合最稳，速度快，适合大多数镜头"
+  },
+  {
+   "name": "古风_都市推文小说_V1.safetensors",
+   "label": "古风·都市推文小说 V1",
+   "size_gb": 2.14,
+   "tags": [
+    "古风",
+    "推文",
+    "人物"
+   ],
+   "recommend_for": [
+    "古装/仙侠推文",
+    "小说人物定妆"
+   ],
+   "resolution": [
+    896,
+    504
+   ],
+   "steps": 28,
+   "cfg": 7.0,
+   "note": "推文向底模，人物脸型偏网文审美"
+  },
+  {
+   "name": "niji-v5-古风_v1.safetensors",
+   "label": "niji v5 古风",
+   "size_gb": 2.03,
+   "tags": [
+    "古风",
+    "插画",
+    "最小"
+   ],
+   "recommend_for": [
+    "古风氛围图",
+    "山水/器物",
+    "科普中的东方题材"
+   ],
+   "resolution": [
+    896,
+    504
+   ],
+   "steps": 26,
+   "cfg": 7.0,
+   "note": "体积最小、出图干净，构图偏满"
+  },
+  {
+   "name": "niji-动漫古风古装版_v2.safetensors",
+   "label": "niji 动漫古装 v2",
+   "size_gb": 2.03,
+   "tags": [
+    "动漫",
+    "古装",
+    "二次元"
+   ],
+   "recommend_for": [
+    "二次元推文",
+    "年轻受众"
+   ],
+   "resolution": [
+    896,
+    504
+   ],
+   "steps": 26,
+   "cfg": 7.0,
+   "note": "二次元风，配动漫 LoRA 效果好"
+  },
+  {
+   "name": "majicMIX realistic 麦橘写实_v7.safetensors",
+   "label": "麦橘写实 v7",
+   "size_gb": 1.99,
+   "tags": [
+    "写实",
+    "人像"
+   ],
+   "recommend_for": [
+    "写实科普",
+    "现代都市写实"
+   ],
+   "resolution": [
+    896,
+    504
+   ],
+   "steps": 28,
+   "cfg": 6.5,
+   "note": "写实人像稳，注意手部"
+  },
+  {
+   "name": "林鹤-人像光影摄影极限写实真实感大模型_V2.6.1.safetensors",
+   "label": "林鹤写实 V2.6.1",
+   "size_gb": 3.84,
+   "tags": [
+    "写实",
+    "摄影",
+    "电影感"
+   ],
+   "recommend_for": [
+    "高质量写实镜头",
+    "定妆海报"
+   ],
+   "resolution": [
+    832,
+    480
+   ],
+   "steps": 30,
+   "cfg": 6.0,
+   "note": "最大写实模型，慢，出图质感最好，建议只用于关键帧"
+  }
+ ],
+ "voices": [
+  {
+   "id": "jingjing",
+   "label": "静静（科普讲解·女声）",
+   "recommend_for": [
+    "旁白",
+    "科普解说",
+    "内容介绍"
+   ],
+   "note": "吐字清楚、节奏稳，默认旁白；GPT-SoVITS 克隆音色，需 GPU，适合系列已固定的角色声线",
+   "engine": "gsv"
+  },
+  {
+   "id": "jepard",
+   "label": "杰帕德（正常男生·零样本）",
+   "recommend_for": [
+    "青年男主",
+    "解说（男声）"
+   ],
+   "note": "偏冷、稳，适合主角；GPT-SoVITS 克隆音色，需 GPU，适合系列已固定的角色声线",
+   "engine": "gsv"
+  },
+  {
+   "id": "lanyangyang",
+   "label": "蓝阳阳（男声·沉稳）",
+   "recommend_for": [
+    "成年男性",
+    "反派/粗犷角色",
+    "旁白（男声）"
+   ],
+   "note": "声线低沉，降速到 0.85~0.9 更像壮汉；GPT-SoVITS 克隆音色，需 GPU，适合系列已固定的角色声线",
+   "engine": "gsv"
+  },
+  {
+   "id": "yulaoshi",
+   "label": "鱼老师（女声·知性）",
+   "recommend_for": [
+    "女角色",
+    "知性旁白"
+   ],
+   "note": "知性偏成熟，适合女配角/母亲；GPT-SoVITS 克隆音色，需 GPU，适合系列已固定的角色声线",
+   "engine": "gsv"
+  },
+  {
+   "id": "edge:zh-CN-YunjianNeural",
+   "label": "云健（推文解说·男）",
+   "recommend_for": [
+    "旁白",
+    "推文解说",
+    "角色"
+   ],
+   "note": "Edge-TTS 免费播音音色，无需显卡",
+   "engine": "edge"
+  },
+  {
+   "id": "edge:zh-CN-YunyangNeural",
+   "label": "云扬（新闻播报·男）",
+   "recommend_for": [
+    "旁白",
+    "推文解说",
+    "角色"
+   ],
+   "note": "Edge-TTS 免费播音音色，无需显卡",
+   "engine": "edge"
+  },
+  {
+   "id": "edge:zh-CN-XiaoxiaoNeural",
+   "label": "晓晓（温柔旁白·女）",
+   "recommend_for": [
+    "旁白",
+    "推文解说",
+    "角色"
+   ],
+   "note": "Edge-TTS 免费播音音色，无需显卡",
+   "engine": "edge"
+  },
+  {
+   "id": "edge:zh-CN-XiaoyiNeural",
+   "label": "晓伊（少女）",
+   "recommend_for": [
+    "旁白",
+    "推文解说",
+    "角色"
+   ],
+   "note": "Edge-TTS 免费播音音色，无需显卡",
+   "engine": "edge"
+  },
+  {
+   "id": "edge:zh-CN-YunxiNeural",
+   "label": "云希（年轻男主）",
+   "recommend_for": [
+    "旁白",
+    "推文解说",
+    "角色"
+   ],
+   "note": "Edge-TTS 免费播音音色，无需显卡",
+   "engine": "edge"
+  },
+  {
+   "id": "edge:zh-CN-liaoning-XiaobeiNeural",
+   "label": "晓北（东北女）",
+   "recommend_for": [
+    "旁白",
+    "推文解说",
+    "角色"
+   ],
+   "note": "Edge-TTS 免费播音音色，无需显卡",
+   "engine": "edge"
+  },
+  {
+   "id": "it_narrator_m",
+   "label": "云溪解说（男声·推文解说）",
+   "recommend_for": [
+    "旁白",
+    "推文解说",
+    "角色"
+   ],
+   "note": "IndexTTS-2.5 本地零样本克隆：情绪(emo_alpha)与时长(duration_factor)可控，需 GPU；适合主角/需要情绪起伏的台词",
+   "engine": "indextts"
+  },
+  {
+   "id": "it_narrator_f",
+   "label": "静静（女声·科普悬疑旁白）",
+   "recommend_for": [
+    "旁白",
+    "推文解说",
+    "角色"
+   ],
+   "note": "IndexTTS-2.5 本地零样本克隆：情绪(emo_alpha)与时长(duration_factor)可控，需 GPU；适合主角/需要情绪起伏的台词",
+   "engine": "indextts"
+  },
+  {
+   "id": "it_zhongli",
+   "label": "钟离（成熟男低音）",
+   "recommend_for": [
+    "旁白",
+    "推文解说",
+    "角色"
+   ],
+   "note": "IndexTTS-2.5 本地零样本克隆：情绪(emo_alpha)与时长(duration_factor)可控，需 GPU；适合主角/需要情绪起伏的台词",
+   "engine": "indextts"
+  },
+  {
+   "id": "it_kafka",
+   "label": "卡芙卡（魅惑御姐）",
+   "recommend_for": [
+    "旁白",
+    "推文解说",
+    "角色"
+   ],
+   "note": "IndexTTS-2.5 本地零样本克隆：情绪(emo_alpha)与时长(duration_factor)可控，需 GPU；适合主角/需要情绪起伏的台词",
+   "engine": "indextts"
+  },
+  {
+   "id": "it_march7",
+   "label": "三月七（年轻女生·情绪多）",
+   "recommend_for": [
+    "旁白",
+    "推文解说",
+    "角色"
+   ],
+   "note": "IndexTTS-2.5 本地零样本克隆：情绪(emo_alpha)与时长(duration_factor)可控，需 GPU；适合主角/需要情绪起伏的台词",
+   "engine": "indextts"
+  }
+ ],
+ "lora_hints": {
+  "male_young": [
+   "小帅男01",
+   "小帅男02",
+   "帅气动漫男孩1.0_v1.0",
+   "小俊男01"
+  ],
+  "male_tough": [
+   "古惑男01",
+   "痞气男01",
+   "痞气男02",
+   "痞气男03"
+  ],
+  "male_old": [
+   "中年男",
+   "老爹",
+   "斯文帅气男"
+  ],
+  "female": [
+   "小说推文女生_v2.0",
+   "Ai写实女模特_v2.0"
+  ],
+  "style": [
+   "elegantHanfuRuqun_v10",
+   "都市推文_1.0",
+   "DG古风 二次元 单人 多人 现代都市小说推文大模型_v2.0"
+  ]
+ },
+ "voice_engine_guide": {
+  "order": [
+   "edge",
+   "indextts",
+   "gsv"
+  ],
+  "rule": [
+   "旁白/解说，且没有指定克隆音色 → Edge-TTS（免费、稳、快，P1 内容介绍默认）",
+   "科普片需要沉稳旁白 → Edge 云健/云扬；要给观众‘人味+情绪’ → IndexTTS it_narrator_f/m",
+   "小说推文主角/反派：需要同一音色跨集稳定 → 已有时就用 series.json 的 gsv 角色音；新角色优先 IndexTTS 零样本克隆",
+   "工具人、群像、路人 → 一律 Edge，不为配角付 GPU 时间",
+   "同一支片子里混用引擎是允许的：Edge 旁白 + IndexTTS 主角；但要按引擎分组合成，避免频繁启停",
+   "GPU 只有 8G：IndexTTS / GPT-SoVITS / SD 三者严格串行，任何一段结束立刻 cleanup"
+  ],
+  "edge": {
+   "label": "Edge-TTS",
+   "cost": "免费",
+   "gpu": "不需要",
+   "clone": false,
+   "strength": "零依赖、秒级、音色稳定、适合长旁白",
+   "weakness": "不能克隆、情绪表达平、角色辨识度一般"
+  },
+  "indextts": {
+   "label": "IndexTTS-2.5",
+   "cost": "本地免费",
+   "gpu": "需要(约4-6G)",
+   "clone": true,
+   "strength": "零样本克隆、情绪强度可调、语速/时长可控、跨句音色一致",
+   "weakness": "首次加载慢、低显存模式长句会分块、与 SD 不能并行"
+  },
+  "gsv": {
+   "label": "GPT-SoVITS",
+   "cost": "本地免费",
+   "gpu": "需要(约4G)",
+   "clone": true,
+   "strength": "已有大量角色微调音色，series.json 跨集复用",
+   "weakness": "换音色需 set_model，批量时要按音色分组"
+  }
+ },
+ "i2v_models": {
+  "default": {
+   "name": "Wan2.1 I2V-14B-480P (fp8_e4m3fn)",
+   "file": "Wan2_1-I2V-14B-480P_fp8_e4m3fn.safetensors",
+   "backend": "ComfyUI (E:\\\\ComfyUI)",
+   "lora": "Lightx2v/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
+   "steps": 4,
+   "cfg": 1.0,
+   "shift": 8.0,
+   "sampler": "uni_pc",
+   "scheduler": "simple",
+   "size": "832x480",
+   "fps": 16,
+   "max_frames": 81,
+   "speed": "约 3.8 分钟/镜头（65帧，预热后）"
+  },
+  "do_not_use": [
+   "任何 *_fp8_scaled.safetensors / Wan2.2 fp8_scaled（8G+aimdo 下画面全花）"
+  ],
+  "when": "只给少数英雄镜头（每集3~6个）；整片全转极慢。与 SD / TTS 严格串行。",
+  "tool": "tools/i2v_gen.py",
+  "worker": "E:\\\\ComfyUI\\\\wan21_i2v.py",
+  "demo": "E:\\\\whiteboard\\\\comfy-demo\\\\science-demo-wan21.mp4",
+  "note": "comfy-aimdo 只原生支持普通 fp8(float8_e4m3fn/e5m2) 与 GGUF int8/int4，不支持 fp8_scaled；故用 Wan2.1 普通 fp8 + lightx2v 4步。"
+ }
+}

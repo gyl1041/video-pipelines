@@ -1,0 +1,23 @@
+{
+ "title": "video-pipelines 演示",
+ "voice": "edge:zh-CN-XiaoxiaoNeural",
+ "speed": 1.0,
+ "fps": 30,
+ "gap_ms": 300,
+ "subtitle": { "font_size": 18, "margin_v": 40, "box": true },
+ "scenes": [
+  { "type": "ftitle", "narration": "这是内容介绍流水线的开场。", "title": "video-pipelines", "subtitle": "本地零 API 费视频流水线" },
+  { "type": "fbars", "narration": "三套流水线，共用一套引擎。", "title": "三套流水线", "unit": "套", "total": 3,
+    "data": [
+      { "label": "内容介绍", "value": 1, "color": "#4F8CFF" },
+      { "label": "科普", "value": 1, "color": "#22D3A6" },
+      { "label": "小说推文", "value": 1, "color": "#FF6B35" }
+    ] },
+  { "type": "flow", "narration": "写一份配置，剩下的全自动。", "title": "流程", "steps": [
+    { "title": "写 video.json", "desc": "每幕一句口播 + 画面" },
+    { "title": "自动配音 TTS", "desc": "本地/云端，用完即关" },
+    { "title": "渲染出片", "desc": "Remotion + ffmpeg" }
+  ] },
+  { "type": "foutro", "narration": "这就是全部。开跑吧。", "title": "开始使用", "cta": "见 INSTALL.md" }
+ ]
+}

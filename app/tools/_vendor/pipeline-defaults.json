@@ -1,0 +1,27 @@
+{
+  "voice": "jingjing",
+  "speed": 1.0,
+  "font_size": 28,
+  "sd_style": "gufeng",
+  "sd_styles": {
+    "gufeng": "niji-v5-古风_v1.safetensors",
+    "ink": "黑暗寿司 2.5D 大颗寿司2.5D - v4.0_V4.0.safetensors",
+    "2.5d": "黑暗寿司 2.5D 大颗寿司2.5D - v4.0_V4.0.safetensors",
+    "realistic": "majicMIX realistic 麦橘写实_v7.safetensors"
+  },
+  "style_notes": {
+    "image_rule": "一条字幕一张图；讲到卦象/八卦/六爻必须按真实卦画绘制（bits 自上而下，1=阳）",
+    "look": "暖米黄纸底 + 深灰墨线手绘，极少点缀色（红/蓝/橙）",
+    "consistency": "同一集只用一种 SD 风格；SD 场景统一走 paper-tone 曲线（floor 0.70）+ 纸纹，装裱细框成'画片'",
+    "model_choice": "优先小模型：gufeng 2.18GB / realistic 2.13GB；2.5D 2.4GB；避免 4-5GB 大模型",
+    "sd_scope": "只有纯山水/静物用 SD；书籍、竹简等带字面物件与图表一律程序化（SD 会冒文字/印章）",
+    "forbidden": [
+      "火柴人",
+      "印章",
+      "水印",
+      "画面内文字"
+    ],
+    "people": "可写实/国画风人物，禁简笔火柴人"
+  },
+  "build_images": true
+}

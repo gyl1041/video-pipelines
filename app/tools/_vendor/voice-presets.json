@@ -1,0 +1,100 @@
+{
+  "lanyangyang": {
+    "label": "蓝阳阳（男声·沉稳）",
+    "gpt": "E:\\LQD2.2.8\\TTS\\aigc\\model\\gpt-sovits\\新增\\[中文] 男 懒羊羊\\lanyangyang-e50.ckpt",
+    "sovits": "E:\\LQD2.2.8\\TTS\\aigc\\model\\gpt-sovits\\新增\\[中文] 男 懒羊羊\\lanyangyang_e8_s96.pth",
+    "ref_wav": "E:\\LQD2.2.8\\TTS\\aigc\\model\\gpt-sovits\\新增\\[中文] 男 懒羊羊\\表现了他爱国主义思想的发展和求索救国救民道路的精神历程.wav",
+    "prompt_text": "表现了他爱国主义思想的发展和求索救国救民道路的精神历程。"
+  },
+  "yulaoshi": {
+    "label": "鱼老师（女声·知性）",
+    "gpt": "E:\\LQD2.2.8\\TTS\\aigc\\model\\gpt-sovits\\新增\\[中文] 女 互联网福尔摩斯鱼老师\\yulaoshi-e50.ckpt",
+    "sovits": "E:\\LQD2.2.8\\TTS\\aigc\\model\\gpt-sovits\\新增\\[中文] 女 互联网福尔摩斯鱼老师\\yulaoshi_e8_s440.pth",
+    "ref_wav": "E:\\LQD2.2.8\\TTS\\aigc\\model\\gpt-sovits\\新增\\[中文] 女 互联网福尔摩斯鱼老师\\二零一八年三月，淘宝打通小红书的内容，今年八月，淘宝购物链接在小红书.wav",
+    "prompt_text": "二零一八年三月，淘宝打通小红书的内容，今年八月，淘宝购物链接在小红书。"
+  },
+  "jepard": {
+    "label": "杰帕德（正常男生·零样本）",
+    "gpt": "E:\\LQD2.2.8\\TTS\\aigc\\model\\gpt-sovits\\默认\\默认\\s1bert25hz-5kh-longer-epoch=12-step=369668.ckpt",
+    "sovits": "E:\\LQD2.2.8\\TTS\\aigc\\model\\gpt-sovits\\默认\\默认\\s2G2333k.pth",
+    "ref_wav": "E:\\LQD2.2.8\\TTS\\aigc\\model\\ref-audio\\默认\\杰帕德（正常男生）\\参考音频\\说话-我始终坚信，没有比大守护者更熟悉、更热爱这座城市的人了。.wav",
+    "prompt_text": "我始终坚信，没有比大守护者更熟悉、更热爱这座城市的人了。"
+  },
+  "jingjing": {
+    "label": "静静（科普讲解·女声）",
+    "gpt": "E:\\LQD2.2.8\\TTS\\aigc\\model\\gpt-sovits\\默认\\默认\\s1bert25hz-5kh-longer-epoch=12-step=369668.ckpt",
+    "sovits": "E:\\LQD2.2.8\\TTS\\aigc\\model\\gpt-sovits\\默认\\默认\\s2G2333k.pth",
+    "ref_wav": "E:\\LQD2.2.8\\TTS\\aigc\\model\\ref-audio\\默认\\静静（适合讲解科普 恐怖悬疑女声）\\参考音频\\日月潭很深，湖水碧绿，湖中央有个美丽的小岛。.wav",
+    "prompt_text": "日月潭很深，湖水碧绿，湖中央有个美丽的小岛。"
+  },
+  "edge_yunjian": {
+    "engine": "edge",
+    "voice": "zh-CN-YunjianNeural",
+    "label": "云健（推文解说·男）"
+  },
+  "edge_yunyang": {
+    "engine": "edge",
+    "voice": "zh-CN-YunyangNeural",
+    "label": "云扬（新闻播报·男）"
+  },
+  "edge_xiaoxiao": {
+    "engine": "edge",
+    "voice": "zh-CN-XiaoxiaoNeural",
+    "label": "晓晓（温柔旁白·女）"
+  },
+  "edge_xiaoyi": {
+    "engine": "edge",
+    "voice": "zh-CN-XiaoyiNeural",
+    "label": "晓伊（少女）"
+  },
+  "edge_yunxi": {
+    "engine": "edge",
+    "voice": "zh-CN-YunxiNeural",
+    "label": "云希（年轻男主）"
+  },
+  "edge_xiaobei": {
+    "engine": "edge",
+    "voice": "zh-CN-liaoning-XiaobeiNeural",
+    "label": "晓北（东北女）"
+  },
+  "it_narrator_m": {
+    "engine": "indextts",
+    "ref_wav": "E:\\LQD2.2.8\\TTS\\aigc\\model\\ref-audio\\默认\\云溪-热门电影解说男声\\参考音频\\云溪-热门电影解说男声.wav",
+    "lang": "zh",
+    "duration_factor": 1.0,
+    "emo_alpha": 1.0,
+    "label": "云溪解说（男声·推文解说）"
+  },
+  "it_narrator_f": {
+    "engine": "indextts",
+    "ref_wav": "E:\\LQD2.2.8\\TTS\\aigc\\model\\ref-audio\\默认\\静静（适合讲解科普 恐怖悬疑女声）\\参考音频\\日月潭很深，湖水碧绿，湖中央有个美丽的小岛。.wav",
+    "lang": "zh",
+    "duration_factor": 1.0,
+    "emo_alpha": 1.0,
+    "label": "静静（女声·科普悬疑旁白）"
+  },
+  "it_zhongli": {
+    "engine": "indextts",
+    "ref_wav": "E:\\LQD2.2.8\\TTS\\aigc\\model\\ref-audio\\默认\\钟离(成熟男 低音炮)\\参考音频\\为流通而造的船，遇到港口也会停泊，所以璃月是一切财富沉淀的地方。.wav",
+    "lang": "zh",
+    "duration_factor": 1.0,
+    "emo_alpha": 1.0,
+    "label": "钟离（成熟男低音）"
+  },
+  "it_kafka": {
+    "engine": "indextts",
+    "ref_wav": "E:\\LQD2.2.8\\TTS\\aigc\\model\\ref-audio\\默认\\卡芙卡（魅惑女）\\参考音频\\说话-这就是艾利欧所预见的以及你将抵达的未来…喜欢么？.wav",
+    "lang": "zh",
+    "duration_factor": 1.0,
+    "emo_alpha": 1.0,
+    "label": "卡芙卡（魅惑御姐）"
+  },
+  "it_march7": {
+    "engine": "indextts",
+    "ref_wav": "E:\\LQD2.2.8\\TTS\\aigc\\model\\ref-audio\\默认\\三月七（带有情绪和语气词 年轻女生）\\参考音频\\说话-名字是我自己取的，大家也叫我三月、小三月…你呢？你想叫我什么？.wav",
+    "lang": "zh",
+    "duration_factor": 1.0,
+    "emo_alpha": 1.0,
+    "label": "三月七（年轻女生·情绪多）"
+  }
+}

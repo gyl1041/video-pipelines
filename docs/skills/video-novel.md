@@ -1,0 +1,271 @@
+---
+name: video-novel
+description: 小说推文视频流水线（连载、多角色、跨集一致性）。当用户提供小说文本/说"做推文/第X集/下一集/继续做上一集/人物/角色"时使用。必须交互式：需求→分镜→角色与音色确认→三视图→样片→批量出图→配音→渲染→回写配置。
+---
+
+# 小说推文流水线（P3 · 连载 · 角色一致）
+
+> 引擎：SD（LoRA + IP-Adapter FaceID）+ 本地多角色 TTS + Remotion 运镜合成 + ffmpeg。
+> 工程根目录：`E:\AutoVideo`；模型/音色清单：`E:\AutoVideo\tools\models.json`
+> Python：`D:\APP\python\python.exe`
+
+**硬性规则：每集必跑完 8 步；每步等确认；单集时长 ≤ 10 分钟；交付只给本地路径。**
+
+## 步骤 0 · 采集需求
+
+- 本集文本（用户贴原文，或指定章节文件路径）
+- 目标时长（默认 ≤ 6 分钟，硬上限 10 分钟）
+- 是否需要字幕单行（默认是）
+- 系列目录：`E:\AutoVideo\projects\novel\<系列slug>`
+
+**若目录里已有 `series.json` → 直接读它，沿用人物/音色/画风/参数，不要重新问。**
+
+## 步骤 1 · 分镜（文本 → shots.json）
+
+把原文压成 30~60 个镜头（10 分钟上限约 120~160 镜），每镜保留关键台词，压缩重复描写。
+输出 `projects\novel\<系列>\ep<NN>\shots.json`：
+
+```json
+{ "series": "第九特区·初来乍到", "episode": 2,
+  "shots": [
+    { "speaker": "旁白|秦禹|小庄|壮汉|女人",
+      "text": "口播文本（≤30 字更好）",
+      "visual": "english sd prompt: subject + action + shot size + light",
+      "camera": "zoomIn|zoomOut|panLeft|panRight",
+      "elements": [ { "kind": "label", "text": "第九特区", "x": 0.5, "y": 0.16 } ] } ] }
+```
+
+**分镜表先给用户确认**（列出镜头数、预计时长、每镜一句话摘要）。
+
+## 步骤 2 · 角色与配音引擎（新角色才问）
+
+读 `series.json` 的 `characters`，把本集出场角色列给用户，标注"已有/新增"。
+新角色：确认外貌 + 音色 + LoRA（从 `models.json` 的 `lora_hints` 推荐）。
+
+**按角色分量选引擎（读 `models.json` 的 `voice_engine_guide` 和 `voices`）：**
+
+| 角色类型 | 引擎 | 理由 |
+|---|---|---|
+| 旁白 | **Edge**（`edge:zh-CN-YunjianNeural` 云健 / `edge:zh-CN-YunyangNeural` 云扬 / `edge:zh-CN-liaoning-XiaobeiNeural` 晓北） | 免费、不抢 SD 显存、跨集稳定 |
+| 主角 / 核心反派 | **IndexTTS**（`it_*` 零样本克隆） | 情绪强、时长可控、一句一个表情；同一 ref_wav 跨集保持一致 |
+| 配角 / 群像 / 路人 | **Edge**（云希、晓伊、晓北等） | 不给配角付 GPU 时间 |
+| series.json 已有 `voice` | **沿用原引擎**，不要换 | 换音色会让观众出戏 |
+
+| 引擎 | 成本 / 显存 | 启动 | 强项 | 弱项 |
+|---|---|---|---|---|
+| **Edge-TTS** | 免费 / **0**（云端，不起本地进程） | 秒级 | 旁白、配角、群像、快出片 | 不能克隆，情绪平 |
+| **IndexTTS-2.5** | 本地免费 / **约 5~6G 显存** | 起服务 **30~90 秒**（首次更久） | 零样本克隆、情绪可调、跨句音色一致 | 吃显存，必须与 SD 错开；逐句串行，比 Edge 慢 |
+
+**按本集角色构成给推荐**（两种引擎都列，让用户挑）：
+
+| 本集形态 | 推荐组合 | 进阶选项 |
+|---|---|---|
+| 纯旁白推文（无角色台词） | 全 Edge：云健（解说）/ 云扬（播报）/ 晓北（东北接地气） | 改成 IndexTTS `it_narrator_m` 云溪（电影解说感） |
+| 1 主角 + 旁白 | 旁白 Edge 云健 + 主角 IndexTTS `it_narrator_m`/`it_march7` | 全 IndexTTS，统一音色质感 |
+| 男女主对戏 | 男主 `it_narrator_m` 云溪 / 女主 `it_march7` 三月七 或 `it_kafka` 卡芙卡 | 主角 IndexTTS + 配角 Edge 省钱 |
+| 反派为主 | `it_kafka`（魅惑御姐）/ `it_zhongli`（低音压迫感） | 反派 IndexTTS + 其余 Edge |
+| 群像 / 大量路人 | 一律 Edge | 只把喊话的那一两个抬到 IndexTTS |
+
+**全量音色清单**（先定引擎，再定音色）：
+
+- **Edge**：`edge:zh-CN-YunjianNeural` 云健 / `edge:zh-CN-YunyangNeural` 云扬 / `edge:zh-CN-XiaoxiaoNeural` 晓晓 / `edge:zh-CN-XiaoyiNeural` 晓伊 / `edge:zh-CN-YunxiNeural` 云希 / `edge:zh-CN-liaoning-XiaobeiNeural` 晓北
+- **IndexTTS**：`it_narrator_m` 云溪解说 / `it_narrator_f` 静静 / `it_zhongli` 钟离 / `it_kafka` 卡芙卡 / `it_march7` 三月七
+
+**多角色配音使用前必须找用户确认"角色 → 引擎 + 音色"分配表**（用户明确要求）。
+分配表里每个角色写清：`名字 | 引擎 | 音色 id | 一句理由`；用户确认后再跑 TTS。
+
+音色试听（`voice_sample.py` 跑完自动关掉对应引擎）：
+
+```powershell
+D:\APP\python\python.exe E:\AutoVideo\tools\voice_sample.py --voice it_zhongli --text "谁在那里？"
+D:\APP\python\python.exe E:\AutoVideo\tools\voice_sample.py --voice edge:zh-CN-YunjianNeural --text "谁在那里？"
+```
+
+⚠️ IndexTTS 与 SD 都吃显存（8G），**配音全部做完、进程关闭后才允许 `sd_gen.py` 出图**。
+混用引擎是允许的（Edge 旁白 + IndexTTS 主角）：`tts_multi.py` 按音色分组，IndexTTS 只启一次。
+
+## 步骤 2.5 · 模型对比（强制关卡，不许跳过）
+
+**一次出 2~3 个候选模型，让用户横向对比，而不是只给一个。**
+
+```powershell
+D:\APP\python\python.exe E:\AutoVideo\tools\preview_compare.py `
+  --prompt "<本片最具代表性的一句画面>" `
+  --models "黑暗寿司 2.5D 大颗寿司2.5D - v4.0_V4.0.safetensors;niji-v5-古风_v1.safetensors;majicMIX realistic 麦橘写实_v7.safetensors"
+```
+
+产出 `E:\AutoVideo\out\preview\compare-sheet.png`（横向拼图）+ 各模型单张图，把路径给用户。
+
+**用户不满意时的处理（必须做，不能只问"要不要换"）：**
+1. 明确给出你的判断：是**风格不对**、**主体缺失**还是**画质不够**；
+2. 给出 2~3 条具体改法（换哪个模型 / 加哪个 LoRA 及权重 / 改写哪段提示词 / 调整步数cfg）；
+3. 按用户选择重出对比图，**最多 3 轮**；3 轮仍不满意就建议改走全 Remotion 图形方案。
+4. 每轮只改一个变量，便于判断效果来源。
+
+## 步骤 3 · 角色三视图（新角色或换装时）
+
+```powershell
+D:\APP\python\python.exe E:\AutoVideo\tools\sd_charref.py E:\AutoVideo\projects\novel\<系列> --only 秦禹
+```
+
+产出 `ref\<名>-face.png` + `<名>-sheet.png`，并回写 `series.json` 的 `ref_images`。
+**先看脸是否性别/年龄正确**（曾出现 LoRA 出成女相），不对就换 LoRA 重出，再继续。
+
+## 步骤 3.5 · 音色对比（强制关卡）
+
+**按引擎分组，把本集角色的候选音色各念同一句**（不要只给一个）。最省事的做法是**一次跑完两类引擎**（只启一次 IndexTTS）：
+
+```powershell
+# 一次给全：Edge 全音色 + IndexTTS 全音色（会起 IndexTTS，占 5~6G 显存）
+D:\APP\python\python.exe E:\AutoVideo\tools\voice_compare.py `
+  --text "<本集最有代表性的一句台词>" --engine edge,indextts
+
+# 只比旁白候选（Edge，零显存、秒级）
+D:\APP\python\python.exe E:\AutoVideo\tools\voice_compare.py `
+  --text "<本集最有代表性的一句旁白>" --engine edge
+```
+
+分配表里若**没有任何角色用 IndexTTS**，就只跑 Edge 那条，省下 90 秒启动和 5G 显存。
+
+`voice_compare.py` 跑完会自动关掉 IndexTTS。⚠️ SD 出图阶段不要跑带 `indextts` 的对比，会 OOM。
+
+产出 `E:\AutoVideo\out\voice-samples\<voice>.wav` + 分组时长表，把路径和时长一并给用户。
+用户确认后写入 `series.json` 的 `characters.<名>.voice`（或 `narrator_voice`）。
+
+**不满意时**：给出建议（换音色 / 换引擎 / 调 speed 0.85~1.05 / 某角色改由旁白音色兼任），再出一轮。
+
+## 步骤 4 · 样片确认（2 镜）
+
+```powershell
+# 先出配音（自动启停 TTS）
+D:\APP\python\python.exe E:\AutoVideo\tools\tts_multi.py E:\AutoVideo\projects\novel\<系列>\ep<NN>\shots.json
+
+# 再出 2 张关键镜头（自动启停 SD，带 FaceID + 角色 LoRA + seed）
+D:\APP\python\python.exe E:\AutoVideo\tools\sd_gen.py E:\AutoVideo\projects\novel\<系列>\ep<NN>\video.json --only 3,9
+```
+
+把两张图和音频给用户看/听，**确认画风与人物**。不满意：换模型/调 `faceid_weight`（默认 0.85）/调 LoRA 权重（默认 0.45）/换 seed。
+
+## 步骤 5 · 批量出图
+
+```powershell
+D:\APP\python\python.exe E:\AutoVideo\tools\sd_gen.py E:\AutoVideo\projects\novel\<系列>\ep<NN>\video.json
+```
+
+有 `speaker` 的镜头会自动套 FaceID 参考图；旁白空镜不套。跑完自动关 SD。
+
+## 步骤 5.5 · 英雄镜头图生视频（可选，i2v）
+
+给本集**少数关键镜头**（每集 3~6 个：情绪爆点、打斗、回头等）把静态图变成真动态（发丝/衣角动、镜头真推进），替代假运镜。整集全转极慢，不要贪。
+
+1. 在 `video.json` 给要动的镜头加 `"i2v": true`（可选 `"i2v_prompt"` 写运动，不写就用 `visual`）。
+2. 出图完（步骤 5）后转：
+```powershell
+D:\APP\python\python.exe E:\AutoVideo\tools\i2v_gen.py E:\AutoVideo\projects\novel\<系列>\ep<NN>\video.json --only 3,9,21
+```
+3. 完成后镜头多出 `clip` / `clipFrames`，Remotion 自动改用 `<OffthreadVideo>`；接着跑步骤 6 渲染，**无需改代码**。
+
+引擎已内置：**Wan2.1 I2V-14B-480P 普通 fp8 + lightx2v 4 步蒸馏**（约 3.8 分钟/镜头，自动启停 ComfyUI）。
+⚠️ **8G 卡 + comfy-aimdo 绝对禁用 `_scaled` 权重**（画面全花），只能普通 `fp8_e4m3fn`/GGUF；i2v 与 SD / IndexTTS 严格串行（都吃 8G 显存）。
+
+## 步骤 6 · 渲染
+
+```powershell
+D:\APP\python\python.exe E:\AutoVideo\tools\make_video.py E:\AutoVideo\projects\novel\<系列>\ep<NN>\video.json --no-tts --align
+D:\APP\python\python.exe E:\AutoVideo\tools\qc.py E:\AutoVideo\projects\novel\<系列>\ep<NN>\out\final.mp4
+```
+
+**字幕同步（本流水线天然同轴，别破坏它）**
+
+`tts_multi.py` 用 `--gap`（默认 260）同时排 cues 时间轴和写 `video.json` 的 `gap_ms`，两轴一致，所以字幕不会随镜头数量累积漂移。
+`make_video.py` 的 `retime_to_video()` 会按 `dur+gap_ms` 重算一遍，对同轴数据是**幂等**的（现有 ep01 重算后末条时间不变），可以放心跑。
+
+- `--align` 用本地 whisper 做**逐词**对齐，解决幕内字幕按字数均分导致的偏移；它拿到的 `gap_ms` 由 `make_video.py` 自动传入。
+- **手改过 `video.json` 的 `gap_ms` 就必须保持 `--no-tts --align`**：字幕会自动换到新轴上，不用重跑 `tts_multi.py`；但反过来——重跑 `tts_multi.py --gap X` 会同时改两轴，也是安全的。危险的是只改 `video.json` 又不加 `--align`。
+- 抽检：`final.mp4` 时长应 ≈ 字幕末条结束时间 + `gap_ms`。
+
+## 步骤 7 · 回写配置（不可跳过）
+
+```powershell
+D:\APP\python\python.exe E:\AutoVideo\tools\novel_close.py E:\AutoVideo\projects\novel\<系列>\ep<NN>
+```
+
+写入 `series.json` 的 `episodes`：时长/镜头数/音频哈希/风格快照/出场角色/日期。
+**没有这一步，下一集无法复现同一套人物与参数。**
+
+## 步骤 8 · 交付
+
+只给路径 + 时长 + 镜头数 + 下一集需要的输入。
+
+## series.json 结构（跨集记忆）
+
+```json
+{
+  "series": "第九特区·初来乍到",
+  "narrator_voice": "jingjing",
+  "style": { "base_model": "...", "steps": 28, "cfg": 6.5, "negative": "...", "palette": "..." },
+  "characters": {
+    "秦禹": { "appearance": "1boy, male, 23, short black hair, muscular...",
+             "seed": 204815, "lora": { "name": "小帅男02", "weight": 0.45 },
+             "faceid_weight": 0.85, "voice": "jepard", "speed": 1.0,
+             "ref_images": ["ref/秦禹-face.png", "ref/秦禹-sheet.png"] } },
+  "episodes": [ { "ep": 1, "duration": 233.4, "shots": 53 } ]
+}
+```
+
+## 资源策略（8G 显存，必须错峰）
+
+**GPU 只有 8G（RTX 4060 Laptop），桌面环境（Chrome、微信、Windows 组件）平时就占 4~6G。SD 要 5G、IndexTTS 要 5~6G，两者物理上不可能同时存在。**
+
+**起 IndexTTS 或 SD 之前先查空闲显存**，不够就先让用户关掉浏览器/微信等占显存的程序：
+
+```powershell
+nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader
+```
+
+| 工具 | 占用 | 处理 |
+|---|---|---|
+| Edge-TTS | 0（云） | 无需进程；断网时回退本地引擎 |
+| GPT-SoVITS (`api.py -p 16860`) | CUDA ~4G | `tts_multi.py` / `make_video.py` 用完自动 kill |
+| IndexTTS-2.5 (`server.py -p 16861`) | CUDA ~5~6G | `ensure_indextts` 自动启停（起服务 30~90 秒）；中断时 `cleanup.py` |
+| SD WebUI (`launch.py --port 7860`) | CUDA ~5G | `sd_gen.py` / `preview_sample.py` / `sd_charref.py` 用完自动 `stop_sd` |
+| ComfyUI (i2v, `i2v_gen.py`) | CUDA 8G + ~15.6G 内存 | `i2v_gen.py` 用完自动 kill；中断时 cleanup |
+| ffmpeg / Remotion | CPU + 内存 | 串行执行，不并发 |
+
+**顺序固定：TTS（Edge/IndexTTS/GSV 任一）→ SD → i2v → 渲染**，不要并行。异常中断后先清理：
+`Get-CimInstance Win32_Process | ? { $_.CommandLine -match 'launch.py|api.py|IndexTTS.*server.py|ComfyUI.*main.py' } | % { taskkill /PID $_.ProcessId /T /F }`
+
+## 常见问题
+
+| 现象 | 处理 |
+|---|---|
+| FaceID 报 500 | ControlNet 的 buffalo_l 必须在 `extensions\sd-webui-controlnet\annotator\downloads\insightface\models\buffalo_l\` |
+| `resize_mode` 校验错 | 必须传字符串 `"Crop and Resize"` / `"Balanced"`，不能传数字 |
+| 人物脸飘 | 提高 `faceid_weight` 到 0.9，LoRA 降到 0.35，prompt 里强写外貌 |
+| **字幕越往后越不同步** | cues 轴与画面轴不一致（通常是手改了 `video.json` 的 `gap_ms` 却没重跑 `tts_multi`）。用 `--no-tts --align` 重烧字幕即可，不必重跑配音 |
+| 镜头多时尾部字幕提前消失 | 同上，且字幕末条结束时间应 ≈ 视频时长 − `gap_ms` |
+| 某句配音过快 | `tts_multi` 有语速校验（1.5~7.5 字/秒）会自动重试；仍异常就换音色 |
+| 手部穿帮 | 关键帧开 ADetailer 或局部重绘，或在 `visual` 里避免"持枪/握手"等动作 |
+| i2v 片段画面全花 | 用了 `_scaled` 权重。8G+aimdo 只能普通 `fp8_e4m3fn`；`i2v_gen.py` 默认已选对，别手改 |
+| i2v 太慢 | 只转英雄镜头（`--only`），别整集全转；单镜头已封顶 81 帧(~5s) |
+
+## 资源管理（强制）
+
+每完成一个吃 GPU 的步骤，立刻执行：
+
+```powershell
+D:\APP\python\python.exe E:\AutoVideo\tools\cleanup.py
+```
+
+它会关掉残留的 GPT-SoVITS(`api.py`)、IndexTTS(`server.py`)、SD WebUI(`launch.py`)、Remotion 进程，并打印显存占用。
+**顺序固定：TTS → SD → i2v → 渲染**，严禁并行；任何一步报错中断，先 cleanup 再重试。
+
+## 省 token 纪律（DeepSeek 计费相关，强制）
+
+本机 Claude Code 走本地路由：免费档失败会 **fallback 到 deepseek-flash**，所以**请求次数直接等于钱**。更糟的是 **auto 权限模式会给每一次工具调用额外发一次分类请求**（实测一次会话 50 次请求里 15 次是它，白烧 30%）。
+
+- **不开 auto 权限模式**。项目 `.claude\settings.json` 已写 `CLAUDE_CODE_ENABLE_AUTO_MODE=0`；如果发现工具调用前有"正在检查"的提示，说明 auto 还开着，先让用户关掉再继续，不要带着 auto 跑完一整集。
+- **不要为跑脚本派子代理、不要用后台任务**（Task、`run_in_background`、并行 agent）。每个子代理都会把上下文重发一遍，比直接跑贵得多。
+- **命令输出必须收窄**：只放行摘要行（`| tail -n 20`），局部重跑用 `sd_gen.py --only N`；不要 `cat` 整份 `shots.json`、`video.json`、SD 逐张日志。
+- **一个步骤一个回合**：做完不要为了"确认没问题"把产物全读一遍。抽帧复核只看 `qc-sheet.png` 一张图。
+- 一集 30~60 镜，失败点重跑局部镜头，不要整集重来。

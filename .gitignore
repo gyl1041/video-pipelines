@@ -1,0 +1,23 @@
+# ---- 依赖 ----
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+
+# ---- 本地配置（含机器路径）----
+config.json
+
+# ---- 产物 / 缓存（不提交）----
+app/out/
+app/projects/*/out/
+app/public/audio/
+app/public/images/*
+!app/public/images/.gitkeep
+app/public/clips/*
+!app/public/clips/.gitkeep
+*.log
+~$*
+
+# 保留占位与 demo 配置
+!app/projects/demo/video.json
+!**/.gitkeep

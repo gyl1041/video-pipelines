@@ -1,0 +1,277 @@
+# AutoVideo 三套流水线方案（v1）
+
+> 引擎共用：Remotion（逐帧渲染）+ 本地 GPT-SoVITS（配音）+ ffmpeg（合成/烧字幕）+ SD WebUI（出图）
+> 差别只在**编排层**：画面从哪来、每幕怎么切、状态记什么。
+
+---
+
+## 0. 公共底座（已存在，直接复用）
+
+| 模块 | 现状 | 说明 |
+|---|---|---|
+| `tools/make_video.py` | ✅ | video.json → TTS 逐幕 → 帧数对齐 → Remotion 渲染 → 烧字幕 |
+| `tools/import_illustrated.py` | ✅ | 导入"每句一图文案+配音"的既有项目 |
+| 场景库 A：信息图表 | ✅ | title/bullets/step/chart/compare/code/quote/outro |
+| 场景库 B：扁平动效 | ✅ | ftitle/hex/pairs/fbars/flow/foutro（元素级动画） |
+| 场景库 C：插画 | ✅ | image + 镜头运动（推/拉/平移） |
+| TTS | ✅ | 音色预设 `E:\whiteboard\tools\voice-presets.json`，用完自动 kill |
+| 字幕 | ✅ | 白字黑边 / 浅底半透明黑框（`subtitle.box`） |
+| 质检 | ⚠️ 部分 | 现有抽帧+视觉模型评审，需固化成 `tools/qc.py` |
+
+**统一产物结构**
+
+```
+E:\AutoVideo\projects\<pipeline>\<项目名>\
+  video.json          # 编排输入
+  out\audio\cue-XX.wav
+  out\cues.json       # 逐幕文本+起止时间
+  out\props.json      # 喂给 Remotion
+  out\raw.mp4
+  out\subtitle.srt
+  out\final.mp4
+```
+
+---
+
+## 1. 内容介绍流水线（Intro / 动态 PPT）
+
+**用途**：产品介绍、方案汇报、课程讲解、概念说明。视觉=排版+图表+动效，**不需要出图**。
+
+| 项 | 设定 |
+|---|---|
+| 画面来源 | Remotion 场景库 A（+ B 的 flow/fbars） |
+| 拆分粒度 | 按"论点"切：标题 → 问题 → 3~4 个要点 → 数据 → 结论 |
+| 配音 | 单人（默认 jingjing，可换） |
+| 时长 | 1~3 分钟 |
+| 成本 | 极低（只产 video.json） |
+| 速度 | 30s 视频约 1~2 分钟渲染 |
+
+**输入**：一段文案 / 大纲 / 产品资料。
+**AI 产出**：只产 `video.json`。
+
+配置示例（节选）：
+
+```json
+{ "pipeline": "intro", "theme": "flat|dark",
+  "scenes": [
+    { "type": "ftitle", "narration": "...", "title": "...", "subtitle": "..." },
+    { "type": "fbars",  "narration": "...", "title": "对比", "data": [...] },
+    { "type": "flow",   "narration": "...", "steps": [...] }
+  ] }
+```
+
+**待补**：`theme` 切换（暗色/扁平）；1~2 个新场景（时间轴 timeline、四宫格 quad）。
+
+---
+
+## 2. 科普流水线（Science / SD 出图为主）
+
+**用途**：原理讲解、自然/历史/技术科普。**每句文案都有对应画面，关键概念要"演"出来**。
+
+### 核心原则（针对"读 PPT"的病）
+1. **一句一画**：每幕至少一张专属画面，禁止连续两幕纯文字。
+2. **画面必须与字幕同义**：讲"细胞分裂"就画分裂过程，不能画抽象色块。
+3. **关键动作要动**：能用 Remotion 叠加的（数字、箭头、标注、流程）就叠加，形成"图 + 动效标注"。
+4. **风格先定后产**：整片统一一个 SD 风格模型 + LoRA，避免风格漂移。
+
+### 编排
+
+```
+文案/大纲
+  ↓ LLM 分镜（每幕：narration + visual_prompt + overlay 可选）
+storyboard.json
+  ↓ tools/sd_gen.py 批量出图（按风格分组，减少换模型）
+public/images/<项目>/scene-XX.png
+  ↓ Remotion：image 场景（缓慢运镜）+ 可选 overlay 动效层
+final.mp4
+```
+
+### storyboard.json
+
+```json
+{
+  "style": "gufeng|2.5d|lineart|realistic",
+  "style_ref": "series/science/<系列>.style.json",   // 可选：系列风格锁定
+  "scenes": [
+    {
+      "narration": "细胞核开始分裂",
+      "visual": "section view of a cell, nucleus dividing, flat textbook illustration, no text",
+      "overlay": { "type": "labels", "items": [{ "text": "细胞核", "x": 0.62, "y": 0.31 }] }
+    }
+  ]
+}
+```
+
+### 混合层（Remotion 参与的条件）
+出现以下内容时，图交给 SD 做背景，**数据/文字/流程用 Remotion 叠加**（保证清晰准确）：
+- 数字/百分比/排名 → `fbars`/`chart` 叠加层
+- 流程/因果 → 箭头 + 编号动画
+- 引用/定义/术语 → 文字卡片
+- 图表/表格 → 直接用 Remotion 画（SD 画不准）
+
+**待建**：
+- `tools/sd_gen.py`（AutoVideo 内版，复用 `E:\whiteboard\sd_lineart.py` 的模型选择/画片装裱）
+- 新场景 `imgOverlay`：背景图 + 时间轴标注/箭头/数字浮现
+- `series/<系列>.style.json`：模型/LoRA/cfg/负面词/色调，保证系列统一
+
+---
+
+## 2.5 图生视频增强层（i2v，2026-12-10 新增）
+
+> 三套流水线**共用**的可选增强：把已出的静态图变成**真动态片段**（云飘、发丝/衣角摆动、镜头真实推进），替代 Remotion 的 Ken Burns 假运镜。**只给少数英雄镜头（每集 3~6 个）用**，整片全转极慢。
+
+### 流程位置
+
+```
+文案 → 分镜(video.json) → [TTS 配音] → [sd_gen 出静态图] → [i2v_gen 把标记镜头转动态] → make_video 渲染 → qc
+```
+
+在 `video.json` 里给要动的镜头加 `"i2v": true`（可选 `"i2v_prompt"` 写运动描述，不写则用 `visual`）。出图后跑：
+
+```powershell
+D:\APP\python\python.exe E:\AutoVideo\tools\i2v_gen.py E:\AutoVideo\projects\science\<名>\video.json --only 2,7,12
+```
+
+完成后镜头会多出 `clip` / `clipFrames`，Remotion 的 ImageScene / ShotScene / OverlayScene 自动改用 `<OffthreadVideo>` 播放（镜头片段更短会 `<Loop>` 循环，更长由镜头时长裁掉）。**不改 Remotion 代码也能用**——组件已内置支持。
+
+### 引擎与参数（内置默认）
+
+| 项 | 值 |
+|---|---|
+| 模型 | **Wan2.1 I2V-14B-480P 普通 fp8**（`fp8_e4m3fn`） |
+| 加速 | **lightx2v 4 步蒸馏 LoRA**，steps 4 / cfg 1.0 / shift 8.0 / uni_pc+simple |
+| 输出 | 832×480 · 16fps · 帧数按镜头时长取 4n+1，封顶 81 帧(~5s) |
+| 速度 | 预热后约 3.8 分钟/镜头 |
+| 工作脚本 | `E:\ComfyUI\wan21_i2v.py`；工具封装 `E:\AutoVideo\tools\i2v_gen.py` |
+
+### ⚠️ 硬坑（2026-12-10 花屏事故）
+
+8G 显卡 + comfy-aimdo 环境下**绝对不能用 `_scaled` 权重**（`*_fp8_scaled.safetensors`，aimdo 的 host_buffer 读不了 → 每帧全花屏）。必须普通 `fp8_e4m3fn` 或 GGUF int8/int4。i2v 与 SD / TTS 严格串行（都吃 8G），ComfyUI 加载约占 15.6G 内存；跑完 `i2v_gen.py` 自动关闭。
+
+---
+
+## 3. 小说推文流水线（Novel / 剧情 + 角色一致性）
+
+**用途**：连载小说推文，每集一个视频，**角色、配音、画风跨集保持一致**。
+
+### 编排
+
+```
+本集文本
+  ↓ ① 分镜：切 beat → shot（人物/动作/情绪/景别/台词）
+  ↓ ② 读 series.json（上一集资产库）
+  ↓ ③ 角色一致性出图：SD + LoRA/IP-Adapter + 固定 seed 区间
+  ↓ ④ 多角色配音：旁白 + 每个角色独立音色
+  ↓ ⑤ Remotion 合成：镜头运动 + 对话字幕 + 关键文字/数据叠加
+  ↓ ⑥ 回写 series.json（本集用了什么模型/LoRA/参数/seed/新角色）
+final.mp4
+```
+
+### 状态文件（关键：跨集一致性）
+
+`projects/novel/<系列名>/series.json`
+
+```json
+{
+  "series": "长夜将至",
+  "style": {
+    "base_model": "黑暗寿司2.5D v4.0",
+    "lora": [{ "name": "guofeng_ink", "weight": 0.7 }],
+    "sampler": "DPM++ 2M Karras", "steps": 28, "cfg": 6.5,
+    "negative": "text, watermark, extra fingers, ...",
+    "palette": "低饱和青灰 + 暖黄烛光",
+    "resolution": "1920x1080"
+  },
+  "characters": {
+    "林昭": {
+      "appearance": "20岁男, 短发, 左眉疤, 深蓝长衫",
+      "prompt_tag": "linzhao_v1",
+      "seed": 183422,
+      "ref_images": ["ref/linzhao-front.png", "ref/linzhao-side.png"],
+      "lora": "linzhao_lora_v1:0.85",
+      "voice": "jepard",
+      "voice_params": { "speed": 1.0, "emotion": "calm" }
+    },
+    "苏晚": { "...": "..." }
+  },
+  "narrator_voice": "jingjing",
+  "episodes": [
+    { "ep": 1, "title": "雨夜来客", "duration": 168, "final": "ep01/final.mp4",
+      "shots": 24, "assets_hash": "sha1:...", "created": "2026-12-08" }
+  ]
+}
+```
+
+### 规则
+- **新一集**先读 `series.json`：模型/LoRA/负面词/角色 seed/音色全部沿用，只写新增内容。
+- 出现**新角色**：先出三视图 ref → 定 seed + LoRA → 写入 characters，之后固定。
+- 出现**数据/表格/文字**：交给 Remotion 叠加层（同科普流水线）。
+- 每集结束**必须回写** series.json（episodes + 任何参数变更），否则下一集无法复现。
+
+**待建**：
+- `tools/novel_plan.py`：LLM 分镜（输出 shots.json：speaker/action/prompt/景别/时长权重）
+- `tools/sd_char.py`：角色一致性出图（ref + IP-Adapter 或 LoRA，按角色分组）
+- `tools/tts_multi.py`：多角色 TTS（按 speaker 分轨 + 拼接时间轴）
+- 场景 `shot`：图片 + 运镜 + 角色对话字幕（底部双行，标 speaker）
+- `series.json` 读写与版本校验
+
+---
+
+## 4. 意图识别（放进 skill，任何会话自动生效）
+
+新建 skill：`video-pipelines`，触发词表：
+
+| 意图 | 关键词 | 路由 |
+|---|---|---|
+| 内容介绍 | 介绍视频 / 讲解 / 汇报 / 产品介绍 / 课程 / 方案说明 / PPT | **P1 intro** |
+| 科普 | 科普 / 原理 / 为什么 / 讲清楚 / 知识视频 / 拆解 | **P2 science** |
+| 小说推文 | 推文 / 小说 / 剧情 / 第X集 / 上一集 / 人物 / 角色 | **P3 novel** |
+| 纯排版 | 数据 / 图表 / 对比 / 动画 / 扁平 | 归属 P1 或 P2 的叠加层 |
+
+歧义处理（重要）：
+1. 提到**续集/上一集/人物/角色** → 一律 P3。
+2. 提到**原理/为什么/讲清楚** 且要画面 → P2。
+3. 只说"做个视频" → 默认 P1，并回问一句"要讲概念（P1）还是要配画面/出图（P2）？"
+4. 已存在系列（series.json / 同名前缀项目）→ 直接续用该流水线与配置。
+
+---
+
+## 4.5 已实现状态（2026-12-08）
+
+| 能力 | 状态 |
+|---|---|
+| P1 场景库（+ timeline / quad）+ qc.py | ✅ 已跑通 |
+| P2 `tools/sd_gen.py`（模型分组/LoRA/参数回写） | ✅ |
+| P2 图解叠加：label / num / arrow / bar / **rays / particles** | ✅ |
+| P3 `tools/tts_multi.py`（按 speaker 分音色、分组建模、生成 video.json） | ✅ |
+| P3 `ShotScene`（插画+运镜+说话人角标） | ✅ |
+| P3 `series.json` 模板（角色/seed/LoRA/音色/episodes） | ✅ |
+| P3 分镜自动切分 | ⏳ 由 Agent 写 shots.json（格式见 _template） |
+| P3 IP-Adapter FaceID（参考图一致性） | ⏳ 需补 insightface/clip_vision |
+| **图生视频增强层 `tools/i2v_gen.py`**（Wan2.1 fp8 + lightx2v，镜头图→动态片段，Remotion 自动播放） | ✅ 2026-12-10 跑通 |
+
+## 已实现状态补充（i2v，2026-12-10）
+
+- 引擎：**Wan2.1 I2V-14B-480P 普通 fp8** + lightx2v 4 步蒸馏；禁用 `_scaled` 权重（8G+aimdo 花屏）。
+- `tools/i2v_gen.py`：读 video.json 里 `i2v:true` 的镜头，把它已有的静态图转成 `public/clips/<项目>/scene-XX.mp4` 并回写 `clip`/`clipFrames`。
+- Remotion：`MotionBg.tsx` 统一背景层，ImageScene/ShotScene/OverlayScene 检测到 `clip` 即用 `<OffthreadVideo>`（短则 `<Loop>`），已渲染验证。
+- 模型登记：`models.json` 的 `i2v_models`。
+
+## 5. 实施顺序（建议）
+
+| 阶段 | 内容 | 预计 |
+|---|---|---|
+| ① | P1 收尾：theme 切换 + qc.py + skill 路由 | 0.5 天 |
+| ② | P2：sd_gen.py + imgOverlay 场景 + 一次科普实拍 | 1~1.5 天 |
+| ③ | P3：storyboard + 角色一致性 + 多角色 TTS + series.json | 2~3 天 |
+
+每阶段产出可独立运行的成品，再进入下一阶段。
+
+---
+
+## 6. 需要你确认
+
+1. **P3 角色一致性的技术路线**：本机 SD 是否装了 IP-Adapter / ControlNet 相应模型？（决定"参考图一致性"还是"LoRA 一致性"）
+2. **多角色配音**：现有 GPT-SoVITS 音色够用吗？还是要克隆特定音色（需要参考音频）。
+3. **小说文本格式**：每集大概多少字？是否有章节标题/角色标注？
+4. **发布目标**：B站横屏 / 抖音竖屏？决定要不要 1080x1920 的另一套 Composition。

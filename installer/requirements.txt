@@ -1,0 +1,8 @@
+# Python dependencies for video-pipelines (编排 + TTS + 对齐 + 模型下载)
+# 注：SD / ComfyUI / GPT-SoVITS / IndexTTS 各自有独立环境，不在此列。
+numpy>=1.24
+pillow>=10.0
+edge-tts>=6.1
+faster-whisper>=1.0
+modelscope>=1.10
+requests>=2.31
