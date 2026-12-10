@@ -179,7 +179,7 @@ final.mp4
 {
   "series": "长夜将至",
   "style": {
-    "base_model": "黑暗寿司2.5D v4.0",
+    "base_model": "Juggernaut-XL-v9（写实底模）+ IP-Adapter FaceID",
     "lora": [{ "name": "guofeng_ink", "weight": 0.7 }],
     "sampler": "DPM++ 2M Karras", "steps": 28, "cfg": 6.5,
     "negative": "text, watermark, extra fingers, ...",
@@ -221,6 +221,39 @@ final.mp4
 
 ---
 
+## 3B 短剧短视频流水线（P4 · 全动态 · ~1 分钟 · 2026-12-10 新建）
+
+**用途**：类红果短剧的一分钟剧情短视频。**每一镜都是图生视频**，角色对话带语气，情节紧凑。
+
+### 与 P3 的差别
+- 画面：P4 **每镜都 i2v**（整片由动态片段拼接），P3 是静态图 + 少量英雄镜头 i2v。
+- 节奏：P4 每镜 2~5 秒、gap 180ms、13~18 镜 ≈ 1 分钟；P3 5~10 分钟/集。
+- 配音：P4 角色对话为主、**带语气（IndexTTS 优先）**；P3 旁白为主。
+
+### 编排（一条命令）
+```
+shots.json(每镜含 i2v_prompt) ──tools/short_drama.py──▶
+  ① tts_multi.py        多角色配音 → video.json(type=shot)+cues（回填 i2v_prompt/style/negative）
+  ② sd_gen.py --engine sdxl   每镜关键帧（Juggernaut + FaceID；此阶段 ComfyUI 关 aimdo）
+  ③ i2v_gen.py --all    所有镜头→动态片段（Wan2.1+lightx2v；此阶段 ComfyUI 开 aimdo）
+  ④ make_video.py --no-tts --align   Remotion 播 clip 拼接 + 烧字幕
+  ⑤ qc.py               抽帧质检
+final.mp4（~1 分钟）
+```
+
+### 入口 / 模板 / skill
+- 工具：`tools/short_drama.py`（`--stage all|tts|stills|i2v|render|qc`，`--only` 局部重跑）。
+- 模板：`projects/shortdrama/_template/`（series.json + ep01/shots.json + README，含 13 镜雨夜悬疑示例《最后一单》）。
+- Claude skill：`~/.claude/skills/video-shortdrama/SKILL.md`。
+
+### 硬约束
+- 每镜台词 ≤30 字、镜头 ≤5 秒（i2v 单镜封顶 81 帧）；长台词拆镜。
+- 手部近景别当主角、脸部大特写少做 i2v（会眨眼闪烁）——构图规避。
+- 8G 两套 ComfyUI 模式自动切换（静帧关 aimdo / i2v 开 aimdo），全程串行。
+- **竖屏 9:16（红果标准）为改造项**：需在 `src\Root.tsx` 新增 1080×1920 Composition 并让 `make_video`/`short_drama` 传宽高；完成前 P4 出横屏。
+
+---
+
 ## 4. 意图识别（放进 skill，任何会话自动生效）
 
 新建 skill：`video-pipelines`，触发词表：
@@ -230,6 +263,7 @@ final.mp4
 | 内容介绍 | 介绍视频 / 讲解 / 汇报 / 产品介绍 / 课程 / 方案说明 / PPT | **P1 intro** |
 | 科普 | 科普 / 原理 / 为什么 / 讲清楚 / 知识视频 / 拆解 | **P2 science** |
 | 小说推文 | 推文 / 小说 / 剧情 / 第X集 / 上一集 / 人物 / 角色 | **P3 novel** |
+| 短剧/短视频 | 短剧 / 短视频 / 一分钟剧情 / 红果那种 / 全动态 / 拍个短剧 | **P4 shortdrama** |
 | 纯排版 | 数据 / 图表 / 对比 / 动画 / 扁平 | 归属 P1 或 P2 的叠加层 |
 
 歧义处理（重要）：
@@ -251,7 +285,7 @@ final.mp4
 | P3 `ShotScene`（插画+运镜+说话人角标） | ✅ |
 | P3 `series.json` 模板（角色/seed/LoRA/音色/episodes） | ✅ |
 | P3 分镜自动切分 | ⏳ 由 Agent 写 shots.json（格式见 _template） |
-| P3 IP-Adapter FaceID（参考图一致性） | ⏳ 需补 insightface/clip_vision |
+| P3 IP-Adapter FaceID（参考图一致性） | ✅ 2026-12-10 SDXL FaceID PlusV2 跑通（权重 0.62，构图自由） |
 | **图生视频增强层 `tools/i2v_gen.py`**（Wan2.1 fp8 + lightx2v，镜头图→动态片段，Remotion 自动播放） | ✅ 2026-12-10 跑通 |
 
 ## 已实现状态补充（i2v，2026-12-10）
@@ -260,6 +294,18 @@ final.mp4
 - `tools/i2v_gen.py`：读 video.json 里 `i2v:true` 的镜头，把它已有的静态图转成 `public/clips/<项目>/scene-XX.mp4` 并回写 `clip`/`clipFrames`。
 - Remotion：`MotionBg.tsx` 统一背景层，ImageScene/ShotScene/OverlayScene 检测到 `clip` 即用 `<OffthreadVideo>`（短则 `<Loop>`），已渲染验证。
 - 模型登记：`models.json` 的 `i2v_models`。
+
+## 4.6 画质定稿：写实底模 + FaceID（2026-12-10，取代旧 2.5D）
+
+> 用户反馈 animagine（纯动漫底模）出图"脆/糙/满噪点+线稿感"（原话"粗糙线条"）。经 A/B 定稿：
+
+- **底模换 Juggernaut-XL-v9（写实）**：环境/人脸/中景都光滑细腻、电影感，无笔触无颗粒。
+- **人物镜头**：`IP-Adapter FaceID PlusV2` 锁脸 + 构图自由，**权重 0.62 / faceidv2 0.85**（过高会把参考图动漫线稿感拉回）。**弃用 InstantID**（强制怼脸特写）。
+- **空镜/无人**：plain txt2img。
+- **半写实 2.5D** 靠 prompt（`semi-realistic 2.5d render, smooth soft shading, ...`）+ 抗线稿负词（`lineart, cel shading, crude, rough lines, grain, ...`）。
+- **服务参数**：SDXL 出图 `--disable-dynamic-vram`（关 aimdo，否则色块/发黑）；Wan I2V 反之（开 aimdo）。
+- **构图红线**：手部别当主角（超大近景孤立手会崩，FaceDetailer 救不回）；脸部特写做 i2v 会眨眼闪烁 → 静帧或极小动作。
+- **安装/模型下载清单**：见 `E:\AutoVideo\INSTALL.md`。
 
 ## 5. 实施顺序（建议）
 

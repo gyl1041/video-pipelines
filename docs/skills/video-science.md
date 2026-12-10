@@ -5,9 +5,10 @@ description: 科普视频流水线（SD 出图为主 + Remotion 图解叠加）�
 
 # 科普视频流水线（P2 · 一句一画 + 图解）
 
-> 引擎：SD WebUI 出图 + Remotion 叠加图解/数据 + 本地 TTS + ffmpeg。
-> 工程根目录：`E:\AutoVideo`；模型清单：`E:\AutoVideo\tools\models.json`
+> 引擎：**ComfyUI 出图（默认写实底模 Juggernaut-XL-v9）** + Remotion 叠加图解/数据 + 本地 TTS + ffmpeg。
+> 工程根目录：`E:\AutoVideo`；模型清单：`E:\AutoVideo\tools\models.json`；**完整安装/模型下载地址：`E:\AutoVideo\INSTALL.md`**
 > Python：`D:\APP\python\python.exe`
+> 🎨 2026-12-10：用户反馈 animagine 类动漫底模"粗糙线条"，**写实题材/现代/末世默认改用 Juggernaut-XL-v9**（光滑细腻）；半写实 2.5D 靠 prompt + 抗线稿负词。出图服务须 `main.py --disable-dynamic-vram`（8G 开 aimdo 会色块/发黑）。
 
 **硬性规则：7 步逐步确认，一次只做一步。交付只给本地路径。**
 
@@ -32,21 +33,24 @@ topic / audience / duration（分钟）/ resolution / 风格（写实 `realistic
 
 | 场景 | 推荐 |
 |---|---|
-| 通用/现代/末世 | 黑暗寿司 2.5D v4.0（2.24GB，最稳） |
+| **现代/末世/写实题材** | **Juggernaut-XL-v9（写实底模，最细腻，6.62GB，P2写实首选）** |
+| 通用/2.5D | 黑暗寿司 2.5D v4.0（SD1.5，2.24GB，最快最稳，手部偏弱） |
 | 古风/东方题材 | niji-v5 古风（2.03GB，最省显存） |
 | 写实人像 | 麦橘写实 v7 / 林鹤写实（3.84GB，慢但质感最好） |
 | 二次元 | niji 动漫古装 v2 |
 
-默认：`黑暗寿司 2.5D 大颗寿司2.5D - v4.0_V4.0.safetensors`，steps 28，cfg 6.5，896x504 出图后放大到 1920x1080。
+默认：写实题材用 `Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors`（engine=sdxl，1216×704，steps 40，cfg 5.0，hires 1.5x/0.45）；2.5D 用 `黑暗寿司 2.5D 大颗寿司2.5D - v4.0_V4.0.safetensors`（896x504，steps 28，cfg 6.5，放大到 1920x1080）。下载地址见 `INSTALL.md` §5.1。
 
 ## 步骤 2.5 · 模型对比（强制关卡，不许跳过）
 
 **一次出 2~3 个候选模型，让用户横向对比，而不是只给一个。**
 
+> 写实题材默认把 `Juggernaut-XL_v9` 摆进候选（用户已确认写实底模才细腻，动漫底模"粗糙线条"）。下载见 `INSTALL.md` §5.1。
+
 ```powershell
 D:\APP\python\python.exe E:\AutoVideo\tools\preview_compare.py `
   --prompt "<本片最具代表性的一句画面>" `
-  --models "黑暗寿司 2.5D 大颗寿司2.5D - v4.0_V4.0.safetensors;niji-v5-古风_v1.safetensors;majicMIX realistic 麦橘写实_v7.safetensors"
+  --models "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors;黑暗寿司 2.5D 大颗寿司2.5D - v4.0_V4.0.safetensors;majicMIX realistic 麦橘写实_v7.safetensors"
 ```
 
 产出 `E:\AutoVideo\out\preview\compare-sheet.png`（横向拼图）+ 各模型单张图，把路径给用户。
@@ -129,8 +133,8 @@ D:\APP\python\python.exe E:\AutoVideo\tools\preview_sample.py `
 先写 `projects\science\<slug>\video.json`（scenes 里带 `visual`，可选 `elements`），然后：
 
 ```powershell
-# ① 全量出图（默认 --backend auto：ComfyUI 在线即走 ComfyUI —— hires 二遍放大 + LoRA；否则自动回退 A1111）
-D:\APP\python\python.exe E:\AutoVideo\tools\sd_gen.py E:\AutoVideo\projects\science\<slug>\video.json
+# ① 全量出图（写实题材加 --engine sdxl 走 Juggernaut；默认 --backend auto：ComfyUI 在线即走 ComfyUI）
+D:\APP\python\python.exe E:\AutoVideo\tools\sd_gen.py E:\AutoVideo\projects\science\<slug>\video.json --engine sdxl
 
 # ② 配音 + 渲染 + 烧字幕（自动启停 TTS）
 D:\APP\python\python.exe E:\AutoVideo\tools\make_video.py E:\AutoVideo\projects\science\<slug>\video.json --align
@@ -152,8 +156,10 @@ D:\APP\python\python.exe E:\AutoVideo\tools\i2v_gen.py E:\AutoVideo\projects\sci
 ```
 3. 完成后镜头会多出 `clip` / `clipFrames`，Remotion 自动改用 `<OffthreadVideo>` 播放；接着跑步骤 5 的「②配音+渲染、③质检」即可，**无需改任何代码**。
 
-引擎已内置：**Wan2.1 I2V-14B-480P 普通 fp8 + lightx2v 4 步蒸馏**（steps 4 / cfg 1.0 / shift 8.0，约 3.8 分钟/镜头，自动启停 ComfyUI）。
+引擎已内置：**Wan2.1 I2V-14B-480P 普通 fp8 + lightx2v 4 步蒸馏**（832×480，steps 4 / cfg 1.0 / shift 8.0，约 3.8 分钟/镜头，自动启停 ComfyUI）。
 ⚠️ **8G 卡 + comfy-aimdo 绝对禁用 `_scaled` 权重**（`*_fp8_scaled.safetensors` 会让画面全花屏），只能普通 `fp8_e4m3fn` 或 GGUF；i2v 与 SD / TTS 严格串行（都吃 8G 显存）。
+⚠️ 服务参数相反：i2v 要 aimdo 开（不加 `--disable-dynamic-vram`），SD 出图要关；`i2v_gen.py` 自起自停。
+🔴 **别转 i2v 的镜头**：**脸部大特写会眨眼闪烁/脸变形**（用静帧或极小动作）；手部近景也别转。环境/中景/全景最稳。
 
 ## 步骤 6 · 抽帧复核
 
@@ -186,6 +192,9 @@ D:\APP\python\python.exe E:\AutoVideo\tools\i2v_gen.py E:\AutoVideo\projects\sci
 | 风格漂移 | 整片锁定同一模型 + 统一 prompt 前缀（见 `style` 字段） |
 | i2v 片段画面全花 | 用了 `_scaled` 权重。8G+aimdo 只能普通 `fp8_e4m3fn`；`i2v_gen.py` 默认已选对，别手改 |
 | i2v 太慢 | 只转英雄镜头（`--only`），别整片全转；单镜头已封顶 81 帧(~5s) |
+| i2v 人脸特写眨眼闪烁/脸变形 | Wan I2V 对近脸特写的通病；脸部特写别转，用静帧或极小动作 |
+| 出图色块/发黑/重影 | SD 服务没加 `--disable-dynamic-vram`（aimdo 开导致），关掉重起 |
+| 手部近景手指融合 | SDXL 对超大近景孤立手也会崩；构图让手在中景/半身/有遮挡，别当主角 |
 
 ## 资源管理（强制）
 

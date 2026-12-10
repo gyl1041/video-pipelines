@@ -1,6 +1,19 @@
 {
  "sd_models": [
   {
+   "name": "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors",
+   "label": "Juggernaut XL v9（写实底模 · P3 默认）",
+   "size_gb": 6.62,
+   "engine": "sdxl+faceid",
+   "tags": ["sdxl", "photoreal", "细腻", "推文默认"],
+   "recommend_for": ["小说推文 P3", "写实环境空镜", "半写实 2.5D 人物"],
+   "resolution": [1216, 704],
+   "steps": 40,
+   "cfg": 5.0,
+   "download": "ModelScope: RunDiffusion/Juggernaut-XL-v9（https://www.modelscope.cn/models/RunDiffusion/Juggernaut-XL-v9）",
+   "note": "2026-12-10 定稿：替换 animagine（纯线稿被嫌'粗糙线条'）。人物镜头走 IP-Adapter FaceID 权重 0.62，空镜/无人走 plain txt2img。详见 INSTALL.md §5.1"
+  },
+  {
    "name": "黑暗寿司 2.5D 大颗寿司2.5D - v4.0_V4.0.safetensors",
    "label": "黑暗寿司 2.5D v4.0",
    "size_gb": 2.24,
@@ -384,5 +397,40 @@
   "worker": "E:\\\\ComfyUI\\\\wan21_i2v.py",
   "demo": "E:\\\\whiteboard\\\\comfy-demo\\\\science-demo-wan21.mp4",
   "note": "comfy-aimdo 只原生支持普通 fp8(float8_e4m3fn/e5m2) 与 GGUF int8/int4，不支持 fp8_scaled；故用 Wan2.1 普通 fp8 + lightx2v 4步。"
+ },
+ "sdxl_engine": {
+  "default_checkpoint": "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors",
+  "backend": "ComfyUI (E:\\ComfyUI\\ComfyUI)",
+  "server_flag": "--disable-dynamic-vram",
+  "server_flag_reason": "8G 卡跑 SDXL+hires 开 aimdo 会出色块/重影/发黑，必须回退 legacy ModelPatcher。图生视频则相反（aimdo 开）",
+  "plain": {
+   "resolution": [1216, 704],
+   "steps": 40,
+   "cfg": 5.0,
+   "sampler": "dpmpp_2m",
+   "scheduler": "karras",
+   "hires_scale": 1.5,
+   "hires_denoise": 0.45,
+   "use_for": "环境/空镜/无人"
+  },
+  "faceid": {
+   "preset": "FACEID PLUS V2",
+   "weight": 0.62,
+   "weight_faceidv2": 0.85,
+   "use_for": "任何带人物参考图的镜头（锁脸+构图自由）",
+   "note": "权重 0.62 让写实底模主导；0.85/1.0 会把参考图动漫线稿感拉回来。InstantID 已弃用（强制怼脸特写）"
+  },
+  "style_prompt_add": "semi-realistic 2.5d render, smooth soft shading, subsurface scattering, detailed textures, polished, clean smooth finish",
+  "style_negative_add": "lineart, line art, cel shading, anime, cartoon, sketch, doodle, flat color, crude, rough lines, rough sketch, grain, noise, film grain, jpeg artifacts",
+  "compose_rule": "手部别当主角：超大近景孤立手仍会崩，用手在中景/半身/有遮挡的构图；脸部特写做图生视频会眨眼闪烁，建议静帧或极小幅动作",
+  "install_doc": "E:\\AutoVideo\\INSTALL.md",
+  "assets": {
+   "checkpoint": "models/checkpoints/Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors（ModelScope RunDiffusion/Juggernaut-XL-v9，6.62G）",
+   "faceid_bin": "models/ipadapter/ip-adapter-faceid-plusv2_sdxl.bin（h94/IP-Adapter-FaceID，1.42G）",
+   "faceid_lora": "models/ipadapter/ 与 models/loras/ 各一份：ip-adapter-faceid-plusv2_sdxl_lora.safetensors（354M）",
+   "hand_det": "models/ultralytics/bbox/hand_yolov8s.pt（Bingsu/adetailer）",
+   "face_det": "models/ultralytics/bbox/face_yolov8m.pt（Bingsu/adetailer）",
+   "sam": "models/sams/sam_vit_b_01ec64.pth（facebook SAM）"
+  }
  }
 }

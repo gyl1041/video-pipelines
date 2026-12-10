@@ -23,10 +23,9 @@ Usage:
 """
 import json, os, time, uuid, urllib.request, urllib.error, subprocess, sys
 
-import paths as _paths
-BASE = _paths.COMFY_URL
-COMFY_ROOT = str(_paths.COMFY_ROOT)
-PYBIN = str(_paths.COMFY_PY)
+BASE = os.environ.get("COMFY_URL", "http://127.0.0.1:8188")
+COMFY_ROOT = os.environ.get("COMFY_ROOT", r"E:\ComfyUI\ComfyUI")
+PYBIN = os.environ.get("COMFY_PY", r"D:\APP\python312\python.exe")
 
 
 def _get(path, timeout=60):
@@ -267,6 +266,132 @@ class ComfyClient:
             img = fdnode(det, img)   # 修脸
             img = fdnode(det2, img)  # 修手
         sv = nid(); wf[sv] = {"class_type": "SaveImage", "inputs": {"images": img, "filename_prefix": out_prefix}}
+        return self._run(wf, timeout=timeout)
+
+    def sdxl_instantid(self, prompt, ref_path, neg="", ckpt=None, seed=-1,
+                       width=832, height=1216, steps=28, cfg=5.0,
+                       sampler="dpmpp_2m", scheduler="karras",
+                       instantid_file=None,
+                       controlnet_name=None,
+                       weight=0.8, start_at=0.0, end_at=1.0,
+                       detailer=False, face_model="bbox/face_yolov8m.pt",
+                       hand_model="bbox/hand_yolov8x.pt", sam_model="sam_vit_b_01ec64.pth",
+                       detail_denoise=0.35, out_prefix="comfy/sdxl_iid", timeout=1200):
+        """SDXL + InstantID(antelopev2) 出图；可选 FaceDetailer 修脸/修手。返回图片绝对路径。"""
+        info = self.info()
+        if instantid_file is None:
+            lst = info["InstantIDModelLoader"]["input"]["required"]["instantid_file"][0]
+            instantid_file = next((x for x in lst if x.lower().endswith(".bin")), lst[0])
+        if controlnet_name is None:
+            cns = info["ControlNetLoader"]["input"]["required"]["control_net_name"][0]
+            controlnet_name = next((x for x in cns if "instantid" in x.lower() and "diffusion_pytorch" in x.lower()), None)
+            if controlnet_name is None:
+                raise RuntimeError("InstantID controlnet not found in controlnet dir")
+        if ckpt is None:
+            ckpts = self.list_checkpoints()
+            ckpt = next((c for c in ckpts if "xl" in c.lower() or "animagine" in c.lower() or "noob" in c.lower()), ckpts[0])
+        if seed is None or seed < 0:
+            seed = int.from_bytes(os.urandom(4), "big") & 0x7FFFFFFF
+        name = self.upload_image(ref_path)
+        g = {"n": 0}
+        def nid():
+            g["n"] += 1
+            return str(g["n"])
+        wf = {}
+        ck = nid(); wf[ck] = {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ckpt}}
+        iid = nid(); wf[iid] = {"class_type": "InstantIDModelLoader", "inputs": {"instantid_file": instantid_file}}
+        fa = nid(); wf[fa] = {"class_type": "InstantIDFaceAnalysis", "inputs": {"provider": "CUDA"}}
+        cn = nid(); wf[cn] = {"class_type": "ControlNetLoader", "inputs": {"control_net_name": controlnet_name}}
+        li = nid(); wf[li] = {"class_type": "LoadImage", "inputs": {"image": name}}
+        pos = nid(); wf[pos] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": [ck, 1]}}
+        negn = nid(); wf[negn] = {"class_type": "CLIPTextEncode", "inputs": {"text": neg, "clip": [ck, 1]}}
+        ap = nid(); wf[ap] = {"class_type": "ApplyInstantID",
+                              "inputs": {"instantid": [iid, 0], "insightface": [fa, 0], "control_net": [cn, 0],
+                                         "image": [li, 0], "model": [ck, 0], "positive": [pos, 0], "negative": [negn, 0],
+                                         "weight": float(weight), "start_at": float(start_at), "end_at": float(end_at)}}
+        lat = nid(); wf[lat] = {"class_type": "EmptyLatentImage", "inputs": {"width": int(width), "height": int(height), "batch_size": 1}}
+        ks = nid(); wf[ks] = {"class_type": "KSampler",
+                              "inputs": {"seed": int(seed), "steps": int(steps), "cfg": float(cfg),
+                                         "sampler_name": sampler, "scheduler": scheduler, "denoise": 1.0,
+                                         "model": [ap, 0], "positive": [ap, 1], "negative": [ap, 2], "latent_image": [lat, 0]}}
+        dec = nid(); wf[dec] = {"class_type": "VAEDecode", "inputs": {"samples": [ks, 0], "vae": [ck, 2]}}
+        img = [dec, 0]
+        if detailer:
+            det = nid(); wf[det] = {"class_type": "UltralyticsDetectorProvider", "inputs": {"model_name": face_model}}
+            det2 = nid(); wf[det2] = {"class_type": "UltralyticsDetectorProvider", "inputs": {"model_name": hand_model}}
+            sam = nid(); wf[sam] = {"class_type": "SAMLoader", "inputs": {"model_name": sam_model, "device_mode": "AUTO"}}
+            def fdnode(bdet, imgref):
+                n = nid()
+                wf[n] = {"class_type": "FaceDetailer",
+                         "inputs": {"image": imgref, "model": [ap, 0], "clip": [ck, 1], "vae": [ck, 2],
+                                    "guide_size": 768.0, "guide_size_for": True, "max_size": 1024.0,
+                                    "seed": int(seed), "steps": 24, "cfg": float(cfg),
+                                    "sampler_name": sampler, "scheduler": scheduler,
+                                    "positive": [ap, 1], "negative": [ap, 2], "denoise": float(detail_denoise),
+                                    "feather": 6, "noise_mask": True, "force_inpaint": True,
+                                    "bbox_threshold": 0.5, "bbox_dilation": 12, "bbox_crop_factor": 3.0,
+                                    "sam_detection_hint": "center-1", "sam_dilation": 0, "sam_threshold": 0.93,
+                                    "sam_bbox_expansion": 0, "sam_mask_hint_threshold": 0.7,
+                                    "sam_mask_hint_use_negative": "False", "drop_size": 10,
+                                    "bbox_detector": [bdet, 0], "wildcard": "", "cycle": 1, "sam_model_opt": [sam, 0]}}
+                return [n, 0]
+            img = fdnode(det, img)
+            img = fdnode(det2, img)
+        sv = nid(); wf[sv] = {"class_type": "SaveImage", "inputs": {"images": img, "filename_prefix": out_prefix}}
+        return self._run(wf, timeout=timeout)
+
+    def faceid_sdxl(self, prompt, ref_path, neg="", ckpt=None, seed=-1,
+                    width=1024, height=576, steps=28, cfg=5.0,
+                    sampler="dpmpp_2m", scheduler="karras",
+                    preset="FACEID PLUS V2", lora_strength=0.6, provider="CUDA",
+                    weight=0.85, weight_faceidv2=1.0, weight_type="linear",
+                    combine_embeds="concat", embeds_scaling="V only",
+                    hires=False, hires_scale=2.0, hires_steps=None, hires_denoise=0.35,
+                    out_prefix="comfy/faceid_sdxl", timeout=1200):
+        """SDXL + IP-Adapter FaceID PlusV2（锁脸，构图自由）。返回图片绝对路径。"""
+        if ckpt is None:
+            cps = self.list_checkpoints()
+            ckpt = next((c for c in cps if "animagine" in c.lower() and "xl" in c.lower()), cps[0])
+        if seed is None or seed < 0:
+            seed = int.from_bytes(os.urandom(4), "big") & 0x7FFFFFFF
+        if hires_steps is None:
+            hires_steps = max(8, int(steps * 0.5))
+        name = self.upload_image(ref_path)
+        g = {"n": 0}
+        def nid():
+            g["n"] += 1
+            return str(g["n"])
+        wf = {}
+        ck = nid(); wf[ck] = {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ckpt}}
+        li = nid(); wf[li] = {"class_type": "LoadImage", "inputs": {"image": name}}
+        pos = nid(); wf[pos] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": [ck, 1]}}
+        negn = nid(); wf[negn] = {"class_type": "CLIPTextEncode", "inputs": {"text": neg, "clip": [ck, 1]}}
+        uni = nid(); wf[uni] = {"class_type": "IPAdapterUnifiedLoaderFaceID",
+                                "inputs": {"model": [ck, 0], "preset": preset,
+                                           "lora_strength": float(lora_strength), "provider": provider}}
+        fid = nid(); wf[fid] = {"class_type": "IPAdapterFaceID",
+                                "inputs": {"model": [uni, 0], "ipadapter": [uni, 1], "image": [li, 0],
+                                           "weight": float(weight), "weight_faceidv2": float(weight_faceidv2),
+                                           "weight_type": weight_type, "combine_embeds": combine_embeds,
+                                           "start_at": 0.0, "end_at": 1.0, "embeds_scaling": embeds_scaling}}
+        lat = nid(); wf[lat] = {"class_type": "EmptyLatentImage", "inputs": {"width": int(width), "height": int(height), "batch_size": 1}}
+        ks = nid(); wf[ks] = {"class_type": "KSampler",
+                              "inputs": {"seed": int(seed), "steps": int(steps), "cfg": float(cfg),
+                                         "sampler_name": sampler, "scheduler": scheduler, "denoise": 1.0,
+                                         "model": [fid, 0], "positive": [pos, 0], "negative": [negn, 0], "latent_image": [lat, 0]}}
+        samples = [ks, 0]
+        if hires:
+            upw, uph = int(width * hires_scale) // 8 * 8, int(height * hires_scale) // 8 * 8
+            lu = nid(); wf[lu] = {"class_type": "LatentUpscale",
+                                  "inputs": {"upscale_method": "nearest-exact", "width": upw, "height": uph,
+                                             "crop": "disabled", "samples": samples}}
+            ks2 = nid(); wf[ks2] = {"class_type": "KSampler",
+                                    "inputs": {"seed": int(seed) + 1, "steps": int(hires_steps), "cfg": float(cfg),
+                                               "sampler_name": sampler, "scheduler": scheduler, "denoise": float(hires_denoise),
+                                               "model": [fid, 0], "positive": [pos, 0], "negative": [negn, 0], "latent_image": [lu, 0]}}
+            samples = [ks2, 0]
+        dec = nid(); wf[dec] = {"class_type": "VAEDecode", "inputs": {"samples": samples, "vae": [ck, 2]}}
+        sv = nid(); wf[sv] = {"class_type": "SaveImage", "inputs": {"images": [dec, 0], "filename_prefix": out_prefix}}
         return self._run(wf, timeout=timeout)
 
     # ---------- generation ----------

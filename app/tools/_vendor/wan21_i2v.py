@@ -5,13 +5,11 @@
 """
 import argparse, json, os, subprocess, sys, time, uuid, urllib.request
 
-_d = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(_d))
-sys.path.insert(0, _d)
+_here = __import__("os").path.dirname(__import__("os").path.abspath(__file__))
+sys.path.insert(0, __import__("os").path.join(_here, "_vendor"))
 from comfy_client import ComfyClient, _get, _post, COMFY_ROOT, BASE  # noqa: E402
 
-import paths as _paths
-FFMPEG = str(_paths.FFMPEG)
+FFMPEG = r"E:\ffmpeg-5.1.2-essentials_build\bin\ffmpeg.exe"
 UNET = "Wan2_1-I2V-14B-480P_fp8_e4m3fn.safetensors"
 TE = "umt5_xxl_fp8_e4m3fn_scaled.safetensors"
 VAE = "wan_2.1_vae.safetensors"

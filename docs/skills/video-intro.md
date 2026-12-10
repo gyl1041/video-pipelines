@@ -6,7 +6,7 @@ description: 内容介绍/讲解/汇报/产品介绍/课程类视频流水线（
 # 内容介绍视频流水线（P1 · 动态 PPT 风格）
 
 > 引擎：Remotion 逐帧渲染 + 本地 GPT-SoVITS 配音 + ffmpeg 烧字幕。**零 API 费用**。
-> 工程根目录：`E:\AutoVideo`；详细文档：`E:\AutoVideo\PIPELINES.md`
+> 工程根目录：`E:\AutoVideo`；详细文档：`E:\AutoVideo\PIPELINES.md`；**安装/模型下载：`E:\AutoVideo\INSTALL.md`**
 > Python：`D:\APP\python\python.exe`（PowerShell 里 `py` 会命中占位符，勿用）
 
 **硬性规则：以下 6 步必须逐步停下来等用户确认，不得跳步、不得把"没回复"当默认同意。**
@@ -115,8 +115,10 @@ D:\APP\python\python.exe E:\AutoVideo\tools\i2v_gen.py E:\AutoVideo\projects\int
 ```
 3. 生成后该幕多出 `clip` / `clipFrames`，Remotion 自动播 `<OffthreadVideo>`；照常跑步骤 4 渲染，无需改代码。
 
-引擎已内置：**Wan2.1 I2V-14B-480P 普通 fp8 + lightx2v 4 步蒸馏**（自动启停 ComfyUI，约 3.8 分钟/镜头）。
+引擎已内置：**Wan2.1 I2V-14B-480P 普通 fp8 + lightx2v 4 步蒸馏**（832×480，steps 4 / cfg 1.0 / shift 8.0，自动启停 ComfyUI，约 3.8 分钟/镜头）。
 ⚠️ **8G 卡 + comfy-aimdo 绝对禁用 `_scaled` 权重**（画面全花）；i2v 与 IndexTTS 也要串行（都吃 8G 显存），所以**先配音、再 i2v、最后渲染**。
+⚠️ i2v 要 aimdo 开（`main.py` 不加 `--disable-dynamic-vram`）；SDXL 出图才关 aimdo。`i2v_gen.py` 自起自停。
+🔴 若动态背景里有人脸，注意 **Wan I2V 近脸特写会眨眼闪烁**——英雄背景优先选环境/空镜（云、光、废墟、延时感），别用正脸特写。详细模型/下载见 `INSTALL.md`。
 
 ## 步骤 4 · 全量生成
 

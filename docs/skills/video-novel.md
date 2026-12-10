@@ -5,9 +5,10 @@ description: 小说推文视频流水线（连载、多角色、跨集一致性�
 
 # 小说推文流水线（P3 · 连载 · 角色一致）
 
-> 引擎：SD（LoRA + IP-Adapter FaceID）+ 本地多角色 TTS + Remotion 运镜合成 + ffmpeg。
-> 工程根目录：`E:\AutoVideo`；模型/音色清单：`E:\AutoVideo\tools\models.json`
-> Python：`D:\APP\python\python.exe`
+> 引擎：**ComfyUI 写实底模 Juggernaut-XL-v9 + IP-Adapter FaceID（锁脸）** + 本地多角色 TTS + Remotion 运镜合成 + ffmpeg。
+> 工程根目录：`E:\AutoVideo`；模型/音色清单：`E:\AutoVideo\tools\models.json`；**完整安装/模型下载地址：`E:\AutoVideo\INSTALL.md`**
+> Python：`D:\APP\python\python.exe`（PowerShell 里 `py` 会命中占位符，勿用）
+> 🎨 2026-12-10 定稿：底模从 animagine（纯 anime 线稿，用户嫌"粗糙线条"）换成**写实底模 Juggernaut-XL-v9**；人物镜头走 FaceID 权重 **0.62**，空镜走 plain。出图用 `sd_gen.py --engine sdxl`。
 
 **硬性规则：每集必跑完 8 步；每步等确认；单集时长 ≤ 10 分钟；交付只给本地路径。**
 
@@ -88,10 +89,12 @@ D:\APP\python\python.exe E:\AutoVideo\tools\voice_sample.py --voice edge:zh-CN-Y
 
 **一次出 2~3 个候选模型，让用户横向对比，而不是只给一个。**
 
+> **默认推荐写实底模 `Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors`**（用户已确认：animagine/niji 出图"粗糙线条"，写实底模才细腻光滑）。半写实 2.5D 靠 prompt + 抗线稿负词实现。下载地址见 `INSTALL.md` §5.1。
+
 ```powershell
 D:\APP\python\python.exe E:\AutoVideo\tools\preview_compare.py `
   --prompt "<本片最具代表性的一句画面>" `
-  --models "黑暗寿司 2.5D 大颗寿司2.5D - v4.0_V4.0.safetensors;niji-v5-古风_v1.safetensors;majicMIX realistic 麦橘写实_v7.safetensors"
+  --models "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors;majicMIX realistic 麦橘写实_v7.safetensors;niji-v5-古风_v1.safetensors"
 ```
 
 产出 `E:\AutoVideo\out\preview\compare-sheet.png`（横向拼图）+ 各模型单张图，把路径给用户。
@@ -144,16 +147,19 @@ D:\APP\python\python.exe E:\AutoVideo\tools\tts_multi.py E:\AutoVideo\projects\n
 D:\APP\python\python.exe E:\AutoVideo\tools\sd_gen.py E:\AutoVideo\projects\novel\<系列>\ep<NN>\video.json --only 3,9
 ```
 
-把两张图和音频给用户看/听，**确认画风与人物**。不满意：换模型/调 `faceid_weight`（默认 0.85）/调 LoRA 权重（默认 0.45）/换 seed。
+把两张图和音频给用户看/听，**确认画风与人物**。不满意：换模型 / 调 `faceid_weight`（**SDXL 引擎默认 0.62**；SD1.5 旧引擎 0.85）/ 换 seed。⚠️ faceid 权重过高（0.85+）会把参考图的动漫线稿感拉回来，写实底模下保持 0.62。
 
 ## 步骤 5 · 批量出图
 
 ```powershell
-D:\APP\python\python.exe E:\AutoVideo\tools\sd_gen.py E:\AutoVideo\projects\novel\<系列>\ep<NN>\video.json
+D:\APP\python\python.exe E:\AutoVideo\tools\sd_gen.py E:\AutoVideo\projects\novel\<系列>\ep<NN>\video.json --engine sdxl
 ```
 
 有 `speaker` 的镜头会自动套 FaceID 参考图；旁白空镜不套。
-出图后端默认 `--backend auto`：**ComfyUI 在线就用 ComfyUI**（有角色 ref 时自动走 IP-Adapter FaceID + FaceDetailer 修脸/修手），否则回退 A1111。强制某端用 `--backend comfy` / `--backend a1111`。跑完自动关对应服务。
+**`--engine sdxl`（推荐）**：写实底模 Juggernaut + 有人物 ref 走 `IP-Adapter FaceID`（锁脸、构图自由、权重 0.62），空镜/无人走 plain txt2img。出图后端默认 `--backend auto`（ComfyUI 在线就用 ComfyUI），否则回退 A1111。强制某端用 `--backend comfy` / `--backend a1111`。跑完自动关服务。
+
+> 🔴 **构图红线（2026-12-10 实拍）**：SDXL 对**超大近景的孤立手**（掏米、握刀特写）仍会手指融合/穿模，FaceDetailer 也救不回。**别把手当视觉中心**——用手在中景/半身/有遮挡的构图；手部穿帮镜头重跑或用中景。环境/中景/半身最稳。
+> ComfyUI 出图服务启动参数：`main.py --listen 127.0.0.1 --port 8188 --disable-dynamic-vram`（8G 卡开 aimdo 会色块/发黑）。
 
 ## 步骤 5.5 · 英雄镜头图生视频（可选，i2v）
 
@@ -166,8 +172,10 @@ D:\APP\python\python.exe E:\AutoVideo\tools\i2v_gen.py E:\AutoVideo\projects\nov
 ```
 3. 完成后镜头多出 `clip` / `clipFrames`，Remotion 自动改用 `<OffthreadVideo>`；接着跑步骤 6 渲染，**无需改代码**。
 
-引擎已内置：**Wan2.1 I2V-14B-480P 普通 fp8 + lightx2v 4 步蒸馏**（约 3.8 分钟/镜头，自动启停 ComfyUI）。
+引擎已内置：**Wan2.1 I2V-14B-480P 普通 fp8 + lightx2v 4 步蒸馏**（832×480 · steps4/cfg1.0/shift8.0 · 约 3.8 分钟/镜头，自动启停 ComfyUI）。
 ⚠️ **8G 卡 + comfy-aimdo 绝对禁用 `_scaled` 权重**（画面全花），只能普通 `fp8_e4m3fn`/GGUF；i2v 与 SD / IndexTTS 严格串行（都吃 8G 显存）。
+⚠️ **服务参数相反**：i2v 要 aimdo 开（`main.py` 不加 `--disable-dynamic-vram`），SDXL 出图要关 aimdo；`i2v_gen.py` 自己起 aimdo 版服务，跑完 kill。
+🔴 **哪些镜头别转 i2v（2026-12-10 实拍）**：**脸部大特写转了会眨眼 flicker + 脸部轻微变形** → 脸部特写**建议直接静帧或极小幅动作**；环境/中景/全景最稳。手部近景也别转。
 
 ## 步骤 6 · 渲染
 
@@ -204,11 +212,11 @@ D:\APP\python\python.exe E:\AutoVideo\tools\novel_close.py E:\AutoVideo\projects
 {
   "series": "第九特区·初来乍到",
   "narrator_voice": "jingjing",
-  "style": { "base_model": "...", "steps": 28, "cfg": 6.5, "negative": "...", "palette": "..." },
+  "style": { "base_model": "Juggernaut-XL-v9（写实底模, engine=sdxl）", "steps": 40, "cfg": 5.0, "sdxl_hires": "1.5x/0.45", "negative": "...", "palette": "..." },
   "characters": {
     "秦禹": { "appearance": "1boy, male, 23, short black hair, muscular...",
              "seed": 204815, "lora": { "name": "小帅男02", "weight": 0.45 },
-             "faceid_weight": 0.85, "voice": "jepard", "speed": 1.0,
+             "faceid_weight": 0.62, "faceidv2_weight": 0.85, "voice": "jepard", "speed": 1.0,
              "ref_images": ["ref/秦禹-face.png", "ref/秦禹-sheet.png"] } },
   "episodes": [ { "ep": 1, "duration": 233.4, "shots": 53 } ]
 }
@@ -246,7 +254,9 @@ nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader
 | **字幕越往后越不同步** | cues 轴与画面轴不一致（通常是手改了 `video.json` 的 `gap_ms` 却没重跑 `tts_multi`）。用 `--no-tts --align` 重烧字幕即可，不必重跑配音 |
 | 镜头多时尾部字幕提前消失 | 同上，且字幕末条结束时间应 ≈ 视频时长 − `gap_ms` |
 | 某句配音过快 | `tts_multi` 有语速校验（1.5~7.5 字/秒）会自动重试；仍异常就换音色 |
-| 手部穿帮 | 关键帧开 ADetailer 或局部重绘，或在 `visual` 里避免"持枪/握手"等动作 |
+| 手部穿帮 | **超大近景孤立手（掏米/握刀特写）SDXL 也会崩，FaceDetailer 救不回**。构图上别把手当主角，用手在中景/半身/有遮挡；重跑或换中景 |
+| i2v 人脸特写眨眼闪烁/脸变形 | Wan I2V 对近脸特写的通病。脸部特写**别转 i2v**，用静帧或极小动作；环境/中景才转 |
+| 出图色块/发黑/重影 | SDXL 服务没加 `--disable-dynamic-vram`（aimdo 开导致）；关掉重起 |
 | i2v 片段画面全花 | 用了 `_scaled` 权重。8G+aimdo 只能普通 `fp8_e4m3fn`；`i2v_gen.py` 默认已选对，别手改 |
 | i2v 太慢 | 只转英雄镜头（`--only`），别整集全转；单镜头已封顶 81 帧(~5s) |
 

@@ -123,3 +123,24 @@ video-pipelines/
 ## 📜 许可
 
 MIT。第三方工具（ComfyUI / SD WebUI / GPT-SoVITS / IndexTTS / Remotion / 各模型）遵循其各自许可证，请遵守原项目条款与模型授权。
+
+## 流水线一览（P1–P4）
+
+| 流水线 | 用途 | 出图 | 动态 | 入口 |
+|---|---|---|---|---|
+| P1 内容介绍 | 讲解/汇报/PPT 风 | 否（纯 Remotion 图形） | 可选 i2v 背景 | 	ools/make_video.py |
+| P2 科普 | 原理图解 | ComfyUI/写实底模 | 可选英雄镜 i2v | 	ools/sd_gen.py + make_video.py |
+| P3 小说推文 | 连载/多角色/跨集一致 | ComfyUI + FaceID | 少量英雄镜 i2v | make_video.py 链 |
+| **P4 短剧（新）** | **类红果一分钟全动态短剧；文案可自动拆多集** | **ComfyUI + FaceID** | **每镜都 i2v** | **	ools/short_drama.py** |
+
+### P4 短剧（全动态 · ~1分钟）
+`powershell
+# 1)（可选）长文案自动拆成多集 + 生成场景表 locations + 各集 shots 骨架
+python tools/short_split.py 文案.txt --name <项目> --series <片名> --secs 60
+# 2) AI 细化 shots.json（每镜≤5s、visual/i2v_prompt/scene）后，一条命令出片：
+python tools/short_drama.py projects/shortdrama/<项目>/ep01/shots.json
+`
+- **背景/场景一致**：series.json 的 locations 表，同地点镜头共用 scene 标签 → 同 env 前缀 + 同 seed。
+- 底模 **Juggernaut-XL-v9 写实 + IP-Adapter FaceID(权重0.62)**；图生视频 Wan2.1 I2V + lightx2v 4步。
+- 详细安装/模型/下载：INSTALL.md；方案：docs/pipelines.md；技能：docs/skills/video-shortdrama.md。
+

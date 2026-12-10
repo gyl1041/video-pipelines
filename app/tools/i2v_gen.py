@@ -28,10 +28,10 @@ import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-import paths as _paths
-COMFY_ROOT = str(_paths.COMFY_ROOT)
-COMFY_PY = str(_paths.COMFY_PY)
-sys.path.insert(0, str(Path(__file__).resolve().parent / "_vendor"))
+COMFY_ROOT = str(__import__("paths").COMFY_ROOT)
+COMFY_PY = str(__import__("paths").COMFY_PY)
+_here = __import__("os").path.dirname(__import__("os").path.abspath(__file__))
+sys.path.insert(0, __import__("os").path.join(_here, "_vendor"))
 sys.stdout.reconfigure(encoding="utf-8")
 
 import wan21_i2v as w  # noqa: E402  (复用 build_workflow / run / upload_image / FFMPEG)
