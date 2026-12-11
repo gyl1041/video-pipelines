@@ -187,8 +187,12 @@ def main():
     ap.add_argument("--width", type=int, default=1920)
     ap.add_argument("--height", type=int, default=1080)
     ap.add_argument("--model", default=MODEL)
+    ap.add_argument("--fast", action="store_true",
+                    help="用 RealESRGAN_x4plus_anime_6B（快约 3 倍，细节略软；赶时间用）")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
+    if args.fast and args.model == MODEL:
+        args.model = "RealESRGAN_x4plus_anime_6B.pth"
 
     cfg_path = Path(args.config).resolve()
     cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))

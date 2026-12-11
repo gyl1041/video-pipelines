@@ -236,6 +236,8 @@ def main():
     ap.add_argument("--only", default="", help="逗号分隔幕号，传 stills/i2v 局部重跑")
     ap.add_argument("--force", action="store_true", help="i2v 已有片段也重出")
     ap.add_argument("--keep", action="store_true", help="不关 TTS/ComfyUI 进程")
+    ap.add_argument("--per-frame-face", action="store_true",
+                    help="旧行为：i2v 后逐帧修脸（慢且脸抖，仅在静帧修脸无效时用）")
     args = ap.parse_args()
 
     shots = str(Path(args.shots).resolve())
@@ -254,6 +256,10 @@ def main():
             if not Path(video_json).exists():
                 raise SystemExit("[err] 缺 video.json，先跑 --stage tts")
             stage_stills(video_json, args.only, args.force)
+        elif st == "facestill":
+            if not Path(video_json).exists():
+                raise SystemExit("[err] 缺 video.json")
+            stage_face_still(video_json, args.only, args.force)
         elif st == "i2v":
             if not Path(video_json).exists():
                 raise SystemExit("[err] 缺 video.json")
