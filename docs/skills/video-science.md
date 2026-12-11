@@ -250,3 +250,37 @@ D:\APP\python\python.exe E:\AutoVideo\tools\cleanup.py
 - **命令输出必须收窄**：只放行摘要行（`| tail -n 20`），局部重跑用 `--only N`；不要 `cat` 整份 `video.json`、`shots.json`、SD 逐张日志。
 - **一个步骤一个回合**：做完不要为了"确认没问题"把产物全读一遍。抽帧复核只看 `qc-sheet.png` 一张图。
 - 长片拆步跑，失败点重跑局部镜头，不要整片重来。
+
+---
+
+## 提示词与分镜生成（2026-12-11）
+
+**写分镜只写中文，提示词自动生成。**
+
+```powershell
+# 预览（不落盘）
+python tools\prompt_builder.py --fill projects\<pipeline>\<项目>\ep01\shots.json --dry-run
+# 落盘（只补缺失字段；--force 全量重写）
+python tools\prompt_builder.py --fill projects\<pipeline>\<项目>\ep01\shots.json --apply
+# 反馈 → 模板自学习
+python tools\prompt_builder.py --feedback --shot 3 --rating 5 --add "wet hair strands"
+python tools\prompt_builder.py --learn
+```
+
+- 输入：shots.json 里每镜的中文 `cn`（或 desc/action）
+- 输出：英文 `visual`（给 SDXL）+ 中文 `i2v_prompt`（给 Wan2.1，含运镜与质量锚点）
+- 自动带入：角色 appearance/wardrobe/seed、场景 env/light/palette、A 级运镜
+- 模板：`tools/prompt_templates.json`（热更新，改完即生效）
+
+**写分镜前先写片级设定书**（见 `docs/guides/storyboard-bible.md`）：
+人物与资产 → 场景与光线 → 站位与连续性 → 分镜与台词 → 声音与剪辑。
+
+**三件套文档**
+| 文档 | 管什么 |
+|---|---|
+| `docs/guides/storyboard-bible.md` | 片级设定书（写什么） |
+| `docs/guides/camera-and-consistency.md` | 运镜 39 条 + 人物/背景一致性（怎么拍） |
+| `docs/guides/prompt-techniques.md` | 提示词公式与图片/视频差异（怎么描述） |
+| `docs/guides/prompt-builder.md` | 生成器用法 |
+
+**目录规范**：产物与临时文件都在项目目录（`stills/ clips/ audio/ out/ _tmp/`），引擎目录不放项目文件。

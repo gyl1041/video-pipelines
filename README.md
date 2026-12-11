@@ -74,11 +74,16 @@ video-pipelines/
 │  ├─ package.json        # Remotion 依赖
 │  └─ PIPELINES.md        # 流水线方案细节
 ├─ docs/
-│  ├─ pipelines.md        # 三套流水线方案（同上）
-│  └─ skills/             # 三份交互式 Claude Skill
+│  ├─ README.md           # 文档索引
+│  ├─ models/MODELS.md    # 模型总账（模型 + 参数）
+│  ├─ pipelines/          # P0~P4 每条流水线的详细流程
+│  ├─ guides/             # 分镜设定书 / 运镜一致性 / 提示词技巧 / 生成器
+│  ├─ pipelines.md        # 四套流水线方案（旧版）
+│  └─ skills/             # 四份交互式 Claude Skill
 │     ├─ video-intro.md
 │     ├─ video-science.md
-│     └─ video-novel.md
+│     ├─ video-novel.md
+│     └─ video-shortdrama.md
 └─ models/README.md       # 模型清单 + 下载命令（ComfyUI / SD / TTS）
 ```
 
@@ -113,6 +118,39 @@ video-pipelines/
 - **超分**：`upscale.py` 把 i2v 的 832×480 重建到 1920×1080。**只要转了 i2v 就必须跟一步超分**，否则整张脸糊一档。P4 里必须排在 MuseTalk 之后（MuseTalk 嘴部贴图固定 256×256）。
 
 细节见 [`docs/pipelines.md`](docs/pipelines.md)。
+
+---
+
+## 🧠 分镜设定 + 提示词自动生成（2026-12 新增）
+
+写分镜不再手写两套提示词：**你只写中文，工具生成 English `visual`（给 SDXL）+ 中文 `i2v_prompt`（给 Wan2.1）**。
+
+```powershell
+# 预览（不落盘）
+python tools\prompt_builder.py --fill projects\shortdrama\<项目>\ep01\shots.json --dry-run
+# 落盘（只补缺失字段；--force 全量重写）
+python tools\prompt_builder.py --fill projects\shortdrama\<项目>\ep01\shots.json --apply
+# 反馈 → 模板自学习（版本号自动 +1）
+python tools\prompt_builder.py --feedback --shot 3 --rating 5 --add "wet hair strands"
+python tools\prompt_builder.py --learn
+```
+
+- 自动带入：角色 `appearance / wardrobe / seed`、场景 `env / light / palette`、A 级运镜（`camera_moves.py` 39 条分级库）
+- 模板 `tools/prompt_templates.json` **热更新**：改词表保存即生效，不用重启
+- 反馈学习：≥2 次采纳且均分≥4 才沉淀；≥3 次且均分≥4.5 才注入（最多 2 条），防污染
+
+**先写片级设定书再写分镜**（`docs/guides/storyboard-bible.md`）：
+人物与资产 → 场景与光线 → 站位与连续性 → 分镜与台词 → 声音与剪辑。
+
+| 文档 | 管什么 |
+|---|---|
+| [docs/guides/storyboard-bible.md](docs/guides/storyboard-bible.md) | 片级设定书（写什么） |
+| [docs/guides/camera-and-consistency.md](docs/guides/camera-and-consistency.md) | 运镜 39 条 + 人物/背景一致性（怎么拍） |
+| [docs/guides/prompt-techniques.md](docs/guides/prompt-techniques.md) | 提示词公式与图片/视频差异（怎么描述） |
+| [docs/guides/prompt-builder.md](docs/guides/prompt-builder.md) | 生成器用法 |
+| [docs/models/MODELS.md](docs/models/MODELS.md) | 模型与参数总账 |
+
+**目录规范**：项目产物与临时文件只写在项目目录（`stills/ clips/ audio/ out/ _tmp/`），引擎目录不放项目文件。
 
 ---
 

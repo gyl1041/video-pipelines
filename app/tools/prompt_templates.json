@@ -1,0 +1,169 @@
+{
+  "version": "1.0.0",
+  "updated": "2026-12-11",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-11",
+      "note": "初版：人物/场景模板 + 情绪/景别/光线/环境词表 + i2v 动作模板 + 反馈学习"
+    }
+  ],
+  "style_presets": {
+    "realistic": {
+      "positive": "semi-realistic 2.5d render, smooth soft shading, subsurface scattering, detailed textures, cinematic film still",
+      "negative_extra": "lineart, line art, cel shading, cartoon, sketch, flat color, crude, rough lines, grain, noise"
+    },
+    "cinematic": {
+      "positive": "cinematic lighting, volumetric light, shallow depth of field, film grain, anamorphic lens",
+      "negative_extra": "flat lighting, overexposed, plastic skin"
+    },
+    "gufeng": {
+      "positive": "ancient chinese aesthetic, ink wash texture, silk fabric, misty atmosphere, cinematic film still",
+      "negative_extra": "modern clothing, neon, plastic skin, anime"
+    },
+    "product": {
+      "positive": "commercial product photography, macro detail, soft studio light, reflective surface, high-end advertising",
+      "negative_extra": "cluttered background, harsh shadow, text overlay, watermark"
+    }
+  },
+  "negatives_base": "anime, manga, illustration, cg render, plastic skin, waxy skin, airbrushed, beauty filter, makeup, oversized round eyes, doll-like, extra fingers, fused fingers, mutated hand, deformed face, extra teeth, lowres, blurry, jpeg artifacts, text, words, letters, watermark, signature, seal, logo",
+  "templates": {
+    "person": "{age} year old {gender}, {features}, wearing {wardrobe}, {expression}, {light} light, {shot}, highly detailed skin texture, sharp focus, shallow depth of field",
+    "scene": "{env}, {elements}, {light} light, {palette} palette, {shot}, highly detailed, sharp focus",
+    "mixed": "{person_clause}, at {env}, {light} light, {shot}, highly detailed skin texture, sharp focus, shallow depth of field",
+    "i2v": "{action}，{micro}，{move}",
+    "i2v_anchor": "电影级画质，超写实细节，清晰锐利，光影层次分明，画面平稳不抖动",
+    "i2v_anchor_dyn": "电影级画质，超写实细节，动态模糊自然，节奏凌厉，主体清晰可辨"
+  },
+  "lexicon": {
+    "emotion": {
+      "愤怒": "angry, furrowed brows, clenched jaw",
+      "震惊": "shocked, wide eyes, parted lips",
+      "悲伤": "sorrowful, teary eyes, downturned mouth",
+      "恐惧": "fearful, trembling lips, wide eyes",
+      "厌恶": "disgusted, wrinkled nose",
+      "冷漠": "cold stare, expressionless, flat gaze",
+      "得意": "smug, slight smirk, raised chin",
+      "疲惫": "weary, heavy eyelids, slack expression",
+      "隐忍": "restrained anger, jaw tight, eyes wet but steady",
+      "平静": "calm, steady gaze",
+      "微笑": "faint smile",
+      "冷笑": "cold smirk",
+      "惊讶": "surprised expression",
+      "紧张": "tense, shallow breath",
+      "犹豫": "hesitant, shifting gaze",
+      "决绝": "determined, unwavering stare",
+      "温柔": "tender gaze, softened features",
+      "狰狞": "ferocious, bared teeth"
+    },
+    "shot": {
+      "大远景": "extreme wide establishing shot",
+      "远景": "wide establishing shot",
+      "全景": "full shot",
+      "中景": "medium shot",
+      "中近景": "medium close-up",
+      "近景": "close shot",
+      "特写": "close-up",
+      "大特写": "extreme close-up",
+      "微距": "macro shot",
+      "过肩": "over-the-shoulder shot"
+    },
+    "light": {
+      "逆光": "backlit",
+      "侧光": "side light",
+      "顶光": "top light",
+      "底光": "under light",
+      "顺光": "front light",
+      "暖光": "warm light",
+      "冷光": "cool light",
+      "晨光": "morning light",
+      "黄昏": "dusk light",
+      "夜色": "night ambience",
+      "柔光": "soft diffused light",
+      "硬光": "hard light",
+      "烛光": "candlelight",
+      "窗光": "window light",
+      "路灯": "street lamp light",
+      "月光": "moonlight",
+      "顶灯": "overhead light"
+    },
+    "env": {
+      "办公室": "modern office",
+      "街道": "city street",
+      "雨夜": "rainy night street, wet asphalt, reflections",
+      "山林": "mountain forest",
+      "庭院": "traditional courtyard",
+      "茶室": "tea room with dark wood interior",
+      "厨房": "kitchen",
+      "医院": "hospital corridor",
+      "楼梯间": "concrete stairwell",
+      "车内": "car interior",
+      "仓库": "warehouse",
+      "教室": "classroom",
+      "卧室": "bedroom",
+      "地铁": "subway platform",
+      "桥": "bridge",
+      "废墟": "ruined building",
+      "山顶": "mountain summit",
+      "海边": "seaside",
+      "沙漠": "desert",
+      "酒馆": "dim tavern",
+      "青柚林": "pomelo grove",
+      "林": "forest",
+      "树林": "forest",
+      "山坳": "mountain hollow",
+      "田野": "open field",
+      "石台": "stone platform",
+      "砧板": "cutting board",
+      "托盘": "wooden tray",
+      "落地窗": "floor-to-ceiling window",
+      "窗边": "by the window",
+      "街头": "city street corner",
+      "雨": "rain",
+      "雪": "snow",
+      "雾": "fog",
+      "夜": "night"
+    },
+    "palette": {
+      "青绿": "green-teal",
+      "墨绿": "deep ink green",
+      "米白": "off-white",
+      "血色": "blood red accent",
+      "黑白": "monochrome",
+      "昏黄": "dirty amber",
+      "青灰": "desaturated teal-grey",
+      "冷色": "cool blue-grey",
+      "暖色": "warm amber",
+      "冷调": "cool tone",
+      "暖调": "warm tone"
+    },
+    "micro": {
+      "泪": "泪珠沿脸颊缓慢滑落",
+      "雨": "雨水顺发梢滴落",
+      "眼神": "眼神缓慢聚焦",
+      "抬头": "缓缓抬头",
+      "低头": "缓缓低头",
+      "呼吸": "胸口轻微起伏",
+      "手": "手指轻微收紧",
+      "转身": "身体缓慢转向",
+      "风": "发丝与衣角轻微浮动",
+      "烟": "烟雾缓慢升腾飘散",
+      "水": "涟漪缓慢扩散",
+      "雾": "雾气缓慢横向流动",
+      "露珠": "露珠沿表面缓慢滑落",
+      "霜": "霜面缓慢凝结蔓延",
+      "茶": "茶汤表面光泽缓慢移动",
+      "光影": "光影在面部缓慢移动"
+    }
+  },
+  "learned": [],
+  "rules": {
+    "max_words": 80,
+    "min_words": 40,
+    "i2v_max_chars": 60,
+    "emotion_in_visual": true,
+    "auto_move": true,
+    "auto_inject_learned": true,
+    "learned_hits_threshold": 3
+  }
+}
