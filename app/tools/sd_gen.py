@@ -203,6 +203,13 @@ def main():
                 who = sc.get("on_screen") or sc.get("speaker", "")
                 face = chars.get(who, {})
                 vis = sc["visual"]
+                # 场景光位/色调/环境前缀：写一次、逐镜继承（Bible 第二节）
+                loc = series.get("locations", {}).get(sc.get("scene")) if sc.get("scene") else None
+                if loc:
+                    for part in (loc.get("env"), loc.get("light"), loc.get("palette")):
+                        part = (part or "").strip()
+                        if part and part not in vis:
+                            vis = f"{part}, {vis}"
                 if face.get("appearance"):
                     vis = f"{face['appearance']}, {vis}"
                 # 服装锁死：同一角色每镜都用同一句服装描述，且位置固定紧跟外形，
