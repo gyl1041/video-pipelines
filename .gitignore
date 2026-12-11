@@ -21,3 +21,5 @@ app/public/clips/*
 # 保留占位与 demo 配置
 !app/projects/demo/video.json
 !**/.gitkeep
+
+app/tools/prompt_feedback.jsonl
