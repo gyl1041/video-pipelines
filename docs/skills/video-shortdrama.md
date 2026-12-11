@@ -274,3 +274,38 @@ python tools\prompt_builder.py --learn
 | `docs/guides/prompt-builder.md` | 生成器用法 |
 
 **目录规范**：产物与临时文件都在项目目录（`stills/ clips/ audio/ out/ _tmp/`），引擎目录不放项目文件。
+
+---
+
+## 画质与速度定稿（2026-12-11）
+
+**修脸必须放在静帧上，不要逐帧。**
+
+| 做法 | 耗时/镜 | 结果 |
+|---|---|---|
+| ❌ 逐帧 face_restore（107 帧 × 18s） | ~30 min | 面部清晰度 23.9~136.2 乱跳、大块拼贴感 |
+| ✅ `face_still.py`（每镜 1 张，~8s） | ~0.15 min | i2v 从清晰的脸出发，帧间稳定 |
+
+**新的默认阶段顺序**（`short_drama.py --stage all` 已内置）：
+```
+tts → stills → facestill → i2v → lipsync → upscale → render → qc
+```
+- 逐帧修脸仅在特写仍糊时用：`--per-frame-face`（当次 +30min/镜）
+- 超分赶时间用 `--fast`（`RealESRGAN_x4plus_anime_6B`，快约 3 倍）
+
+**单镜耗时（实测）**
+| 阶段 | 分钟 |
+|---|---|
+| facestill | 0.15 |
+| i2v（57 帧） | 3.3 |
+| lipsync | ~1 |
+| upscale | 6.4（--fast ~2） |
+| **合计** | **~11（fast ~7）** |
+
+**单独跑某一阶段**
+```powershell
+python tools\face_still.py  <video.json> --only 2,4,6 --force
+python tools\i2v_gen.py     <video.json> --all --only 2,4,6 --force
+python tools\lipsync.py     <video.json> --only 2,4,6 --force
+python tools\upscale.py     <video.json> --only 2,4,6 --force --fast
+```
