@@ -49,6 +49,7 @@ def main():
     ap.add_argument("--feather", type=int, default=16)
     ap.add_argument("--dilation", type=int, default=20)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--keep", action="store_true", help="跑完不关 ComfyUI")
     args = ap.parse_args()
 
     cfg_path = Path(args.config).resolve()
@@ -100,7 +101,7 @@ def main():
         started = True
 
     def kill_comfy():
-        if started:
+        if started and not args.keep:
             try:
                 sd.kill_comfy()
             except Exception:

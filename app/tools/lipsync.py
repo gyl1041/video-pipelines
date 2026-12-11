@@ -115,6 +115,54 @@ def trim_clip(src, dst, dur, fps):
     subprocess.run(args, check=True)
 
 
+def run_musetalk_batch(items, tag="batch"):
+    """一次进程处理多镜头：MuseTalk 模型只加载一次（省 ~20s/镜）。
+    items = [(idx, trim_video, audio)]（路径可以是中文，内部会拷到英文目录）
+    返回 {idx: 同步后的 mp4 路径}（在英文临时目录里，调用方用完自行拷走/清理）。
+    """
+    work = Path(tempfile.mkdtemp(prefix="mt_")) / f"{tag}_{time.strftime('%H%M%S')}"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True, exist_ok=True)
+    lines, mapping = [], {}
+    for idx, video, audio in items:
+        v = work / f"in_{idx:02d}.mp4"
+        a = work / f"in_{idx:02d}.wav"
+        shutil.copy2(video, v)
+        shutil.copy2(audio, a)
+        lines.append(
+            f"task_{idx:02d}:\n"
+            f" video_path: \"{v.as_posix()}\"\n"
+            f" audio_path: \"{a.as_posix()}\"\n"
+            f" result_name: \"s{idx:02d}.mp4\"\n")
+        mapping[idx] = work / "res" / "v15" / f"s{idx:02d}.mp4"
+    cfg = work / "task.yaml"
+    cfg.write_text("".join(lines), encoding="utf-8")
+    cmd = [
+        str(MUSE_PY), "-m", "scripts.inference",
+        "--inference_config", str(cfg),
+        "--result_dir", str(work / "res"),
+        "--version", "v15",
+        "--unet_model_path", "./models/musetalkV15/unet.pth",
+        "--unet_config", "./models/musetalkV15/musetalk.json",
+        "--whisper_dir", "./models/whisper",
+        "--vae_type", "sd-vae",
+        "--fps", "30",
+        "--batch_size", str(BATCH),
+        "--use_float16",
+    ]
+    log(f"  MuseTalk 批量 {len(items)} 镜（一次加载）: {', '.join(f'{i:02d}' for i, *_ in items)}")
+    r = subprocess.run(cmd, cwd=str(MUSE), capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    (work / "musetalk.log").write_text(
+        f"rc={r.returncode}\n--- stdout ---\n{r.stdout}\n--- stderr ---\n{r.stderr}",
+        encoding="utf-8")
+    got = {i: p for i, p in mapping.items() if p.exists()}
+    missing = [i for i in mapping if i not in got]
+    if missing:
+        log(f"  批量未产出: {', '.join(f'{i:02d}' for i in missing)}（详见 musetalk.log）")
+    return got, work
+
+
 def run_musetalk(video, audio, outdir, name):
     """调 MuseTalk 官方 CLI，输出 outdir/v15/<name>。
 
