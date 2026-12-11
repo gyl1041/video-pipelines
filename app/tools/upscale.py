@@ -19,6 +19,7 @@
 """
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -187,6 +188,8 @@ def main():
     ap.add_argument("--width", type=int, default=1920)
     ap.add_argument("--height", type=int, default=1080)
     ap.add_argument("--model", default=MODEL)
+    ap.add_argument("--engine", choices=["esrgan", "ffmpeg"], default="esrgan",
+                    help="ffmpeg=lanczos+轻锐化，秒级；esrgan=逐帧模型，慢")
     ap.add_argument("--fast", action="store_true",
                     help="用 RealESRGAN_x4plus_anime_6B（快约 3 倍，细节略软；赶时间用）")
     ap.add_argument("--dry-run", action="store_true")
@@ -216,6 +219,25 @@ def main():
     for i, sc, clip in jobs:
         log(f"  {i:02d} {clip.name} {probe(clip, 'width,height')}")
     if args.dry_run:
+        return
+
+    if args.engine == "ffmpeg":
+        # 秒级超分：832x480 -> 1920x1080，lanczos + 轻锐化
+        n = 0
+        for i, sc, clip in jobs:
+            tmp = clip.with_name(clip.stem + ".ups.tmp.mp4")
+            subprocess.run([ffmpeg(), "-y", "-v", "error", "-i", str(clip),
+                            "-vf", f"scale={args.width}:{args.height}:flags=lanczos,"
+                                   "unsharp=5:5:0.3:3:3:0.0",
+                            "-c:v", "libx264", "-preset", "medium", "-crf", "16",
+                            "-pix_fmt", "yuv420p", "-an", str(tmp)], check=True)
+            os.replace(tmp, clip)
+            sc["upscaled"] = True
+            sc["upscaleModel"] = "ffmpeg-lanczos"
+            cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+            log(f"{i:02d} OK -> {clip.name} {probe(clip, 'width,height')}")
+            n += 1
+        log(f"完成 {n} 镜")
         return
 
     sys.path.insert(0, str(ROOT / "tools"))

@@ -309,8 +309,8 @@ tts → stills → facestill → i2v → lipsync → upscale → render → qc
 | facestill | 0.15 |
 | i2v（57 帧） | 3.3 |
 | lipsync | ~1 |
-| upscale | 6.4（--fast ~2） |
-| **合计** | **~11（fast ~7）** |
+| upscale（ffmpeg） | 0.02（旧 esrgan 15） |
+| **合计** | **~4.2** |
 
 **单独跑某一阶段**
 ```powershell
@@ -319,3 +319,37 @@ python tools\i2v_gen.py     <video.json> --all --only 2,4,6 --force
 python tools\lipsync.py     <video.json> --only 2,4,6 --force
 python tools\upscale.py     <video.json> --only 2,4,6 --force --fast
 ```
+
+## 实测定稿 v2（2026-12-11 13:20，3 镜验证）
+
+**踩坑与新默认（都已在脚本里）**
+
+1) **MuseTalk 必须跑在纯英文临时目录**
+   - 现象：lipsync 三镜全"失败"，但 rc=0、报"没产出 sync.mp4"；15 秒就结束。
+   - 根因：MuseTalk 内部 `os.system("ffmpeg ...")` 拼路径不加引号，项目名含中文/空格时 ffmpeg 静默失败；
+     异常被 `except` 吞掉 → 打印 "Results saved" → 返回 0。
+   - 修法：`lipsync.py` 在 `lipsync.py run_musetalk()` 里把 `trim.mp4/audio.wav` 拷到
+     英文临时目录（`E:\AI\scratch\mtwork\lipsync_02` 或系统 temp），跑完再拷回。
+   - 修后：3/3 成功，43 秒/镜。
+
+2) **超分不用逐帧 ERSGAN 了（太慢）**
+   - 逐帧 x4 模型再缩回：**7 秒/帧 → 15 分钟/镜**（anime_6B 也一样，瓶颈是像素量不是参数量）。
+   - 新默认：`upscale.py --engine ffmpeg`，lanczos 2.25x + `unsharp=5:5:0.3:3:3:0.0`，**1 秒/镜**。
+   - 锐化强度实测：0.8 明显"砂纸脸/AI 塑料感"，**0.3 才接近真实摄影机**（视觉复检通过）。
+   - 需要极致细节时仍可 `--engine esrgan`（15 分钟/镜）。
+
+**单镜耗时（实测，4 秒镜头）**
+| 阶段 | 分钟 |
+|---|---|
+| facestill（1 张） | 0.15 |
+| i2v（107 帧） | 3.3 |
+| lipsync | 0.7 |
+| upscale（ffmpeg） | 0.02 |
+| **合计** | **~4.2** |
+
+17 镜整集 ≈ **1.2 小时**（旧流程 11.6 小时）。
+
+**遗留可选优化**
+- SDXL 关键帧 → FaceID 修脸：denoise 0.45 合适，0.55 会改变五官。
+- 若特写仍糊：只对该镜 `--per-frame-face`（+30 分钟/镜）。
+- 金属配件（帽徽/项链）AI 易糊成"橡皮泥"，后期加 1~2% 胶片颗粒可显著压住 AI 感。

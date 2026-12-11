@@ -116,18 +116,31 @@ def trim_clip(src, dst, dur, fps):
 
 
 def run_musetalk(video, audio, outdir, name):
-    """调 MuseTalk 官方 CLI，输出 outdir/v15/<name>。"""
+    """调 MuseTalk 官方 CLI，输出 outdir/v15/<name>。
+
+    ⚠️ 坑（2026-12-11 定位）：MuseTalk 内部用 os.system 拼 ffmpeg 命令，
+    输入/输出路径含中文或空格时 ffmpeg 静默失败 → 脚本打印 "Results saved" 并 rc=0，
+    但没有任何文件。因此这里一律在**纯英文临时目录**里跑，结束后拷回。
+    """
     outdir.mkdir(parents=True, exist_ok=True)
-    cfg = outdir / "task.yaml"
+    work = Path(tempfile.mkdtemp(prefix="mt_"))
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True, exist_ok=True)
+    v = work / "in.mp4"
+    a = work / "in.wav"
+    shutil.copy2(video, v)
+    shutil.copy2(audio, a)
+    cfg = work / "task.yaml"
     cfg.write_text(
         "task_0:\n"
-        f" video_path: \"{str(video).replace(chr(92), '/')}\"\n"
-        f" audio_path: \"{str(audio).replace(chr(92), '/')}\"\n",
+        f" video_path: \"{v.as_posix()}\"\n"
+        f" audio_path: \"{a.as_posix()}\"\n",
         encoding="utf-8")
+    res = work / "res"
     cmd = [
         str(MUSE_PY), "-m", "scripts.inference",
         "--inference_config", str(cfg),
-        "--result_dir", str(outdir),
+        "--result_dir", str(res),
         "--version", "v15",
         "--unet_model_path", "./models/musetalkV15/unet.pth",
         "--unet_config", "./models/musetalkV15/musetalk.json",
@@ -141,14 +154,23 @@ def run_musetalk(video, audio, outdir, name):
     log("  MuseTalk: " + " ".join(cmd[-8:]))
     r = subprocess.run(cmd, cwd=str(MUSE), capture_output=True, text=True,
                        encoding="utf-8", errors="replace")
-    if r.returncode != 0:
-        tail = "\n".join((r.stdout or "").splitlines()[-25:]
-                         + (r.stderr or "").splitlines()[-25:])
-        raise RuntimeError("MuseTalk 失败:\n" + tail)
-    outp = outdir / "v15" / name
+    outp = res / "v15" / name
     if not outp.exists():
-        raise RuntimeError(f"MuseTalk 没产出 {outp}")
-    return outp
+        tail = "\n".join((r.stdout or "").splitlines()[-20:]
+                         + (r.stderr or "").splitlines()[-20:])
+        try:
+            (outdir / "musetalk.log").write_text(
+                f"rc={r.returncode}\n--- stdout ---\n{r.stdout}\n--- stderr ---\n{r.stderr}",
+                encoding="utf-8")
+        except Exception:
+            pass
+        shutil.rmtree(work, ignore_errors=True)
+        raise RuntimeError(f"MuseTalk 没产出 {outp} rc={r.returncode}\n{tail}")
+    dst = outdir / "v15" / name
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(outp, dst)
+    shutil.rmtree(work, ignore_errors=True)
+    return dst
 
 
 def main():
