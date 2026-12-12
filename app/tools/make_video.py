@@ -264,12 +264,35 @@ def burn(video: Path, srt: Path, out: Path, cfg: dict):
         return
 
 
+def apply_sfx(cfg_path: Path, cfg: dict, out_dir: Path):
+    """成片后混环境音/拟音/BGM（sfx.json 或 video.json 内 sfx 字段）"""
+    plan = cfg.get("sfx")
+    default_plan = cfg_path.parent / "sfx.json"
+    if isinstance(plan, str):
+        p = Path(plan)
+        if not p.is_absolute():
+            p = cfg_path.parent / p
+        plan = p if p.exists() else None
+    if plan is None and default_plan.exists():
+        plan = default_plan
+    if not plan:
+        return
+    try:
+        import sfx_mix
+    except ImportError:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import sfx_mix
+    log("[sfx] 混入环境音/拟音/BGM …")
+    sfx_mix.mix_file(out_dir / "final.mp4", plan, in_place=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("config", help="projects/xxx/video.json")
     ap.add_argument("--no-tts", action="store_true")
     ap.add_argument("--no-render", action="store_true")
     ap.add_argument("--no-sub", action="store_true")
+    ap.add_argument("--no-sfx", action="store_true", help="不混环境音/拟音/BGM")
     ap.add_argument("--keep-tts", action="store_true")
     ap.add_argument("--browser", default=str(EDGE))
     ap.add_argument("--align", action="store_true", help="用本地 ASR 做字幕强制对齐")
@@ -334,6 +357,9 @@ def main():
     elif raw.exists():
         shutil.copyfile(raw, out_dir / "final.mp4")
         log(f"[done] {out_dir / 'final.mp4'} (未烧字幕)")
+
+    if not args.no_sfx and (out_dir / "final.mp4").exists():
+        apply_sfx(cfg_path, cfg, out_dir)
 
 
 if __name__ == "__main__":

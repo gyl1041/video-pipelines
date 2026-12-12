@@ -343,3 +343,22 @@ python tools\upscale.py     <video.json> --only 2,4,6 --force --fast
 - SDXL 关键帧 → FaceID 修脸：denoise 0.45 合适，0.55 会改变五官。
 - 若特写仍糊：只对该镜 `--per-frame-face`（+30 分钟/镜）。
 - 金属配件（帽徽/项链）AI 易糊成"橡皮泥"，后期加 1~2% 胶片颗粒可显著压住 AI 感。
+
+
+---
+
+## ⑧ 环境音 / 拟音 / BGM（2026-12-13 新增）
+
+成片后自动混三层声音，人声轨不动：
+- **环境床**：雨 / 风 / 城市 / 室内 / 街道（循环 + 淡入淡出）
+- **事件音**：脚步 / 枪声 / 开门 / 挥动 / 心跳（按秒叠加）
+- **BGM**：可选，循环 + 对白自动闪避（duck）
+
+`short_drama.py --stage all` 在 render 后自动跑 `sfx_mix.py`；项目没有 `sfx.json` 时按台词/场景 `--auto` 生成（事件时间取 `props.json.audioStartFrame`，越界丢弃）。
+- 只重混：`--stage sfx`
+- 指定计划：`--sfx-plan sfx.json`
+- 关闭：`--no-sfx`
+- P1/P2/P3 由 `make_video.py` 自动检测项目级 `sfx.json` 或 `video.json.sfx`。
+
+计划格式与参数：`docs/guides/sfx-and-audio.md`。
+程序化音效库：`sfx_mix.py --gen` → `E:\AI\assets\sfx\generated`（真实素材放 `.../library/<类型>.wav` 同名优先）。

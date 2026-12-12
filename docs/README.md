@@ -11,6 +11,7 @@
 | [guides/storyboard-bible.md](guides/storyboard-bible.md) | 分镜设定书五节结构（人物资产/场景光线/站位连续性/分镜台词/声音剪辑） |
 | [guides/camera-and-consistency.md](guides/camera-and-consistency.md) | 运镜 39 条分级库 + 人物/背景一致性 |
 | [guides/prompt-techniques.md](guides/prompt-techniques.md) | 提示词公式（图片 vs 视频差异） |
+| [guides/sfx-and-audio.md](guides/sfx-and-audio.md) | 环境音/拟音/BGM：sfx.json 结构、程序化音效库、自动计划、混音参数 |
 | [guides/prompt-builder.md](guides/prompt-builder.md) | 提示词生成器用法（模板热更新 + 反馈学习） |
 | [AUDIT-2026-12-13.md](AUDIT-2026-12-13.md) | 五条流水线能力审计：提示词/口型/拼接/音效/同步/质量/加速逐项结论 |
 | [pipelines.md](pipelines.md) | 四套流水线说明（旧版，保留） |

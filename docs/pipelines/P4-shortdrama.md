@@ -20,7 +20,7 @@ D:\APP\python\python.exe tools/short_drama.py `
 # 单阶段重跑： --stage tts|stills|i2v|lipsync|face|upscale|render|qc  [--only 2,5] [--force]
 ```
 
-## 编排（8 步，顺序不可乱）
+## 编排（9 步，顺序不可乱）
 ```
 shots.json（每镜含 i2v_prompt / speaker / cast / scene）
  ① tts_multi.py      多角色配音 → video.json(type=shot) + out/cues.json（回填 i2v_prompt/style/negative）
@@ -30,9 +30,13 @@ shots.json（每镜含 i2v_prompt / speaker / cast / scene）
  ⑤ face_restore.py   FaceDetailer 逐帧重建脸部（补回嘴/皮肤质感）
  ⑥ upscale.py        Real-ESRGAN 832×480 → 1920×1080
  ⑦ make_video.py --no-tts --align  Remotion 拼 clip + 烧字幕
- ⑧ qc.py             抽帧质检
+ ⑧ sfx_mix.py        环境音/拟音/BGM 混音（有 sfx.json 用之，否则 --auto 生成）
+ ⑨ qc.py             抽帧质检
 final.mp4
 ```
+
+> 声音层：人声轨不动，叠加环境床 + 事件音 + 可选 BGM，统一 loudnorm -16 LUFS。
+> 详见 [../guides/sfx-and-audio.md](../guides/sfx-and-audio.md)。`--no-sfx` 关闭，`--sfx-plan x.json` 指定计划。
 
 ## 模型与参数
 | 步骤 | 模型 | 关键参数 |
@@ -44,6 +48,7 @@ final.mp4
 | ⑤ 修脸 | FaceDetailer + IPAdapterFaceID | guide 1024 · steps 18 · cfg 4.5 · **denoise 0.55** · feather 10 |
 | ⑥ 超分 | RealESRGAN_x4plus | ImageScale lanczos → 1920×1080 · libx264 crf 16 |
 | ⑦ 渲染 | Remotion ShotScene | 30 fps · 播 clip（短则 Loop）· 字幕 FontSize 18 |
+| ⑧ 音效 | sfx_mix.py + 程序化音效库 | 环境床 -22~-28 dB · 事件 -8~-16 dB · BGM -24~-30 dB（duck）· 终混 -16 LUFS |
 | 运镜 | camera_moves.py 39 条提示词库 | A 级 17 条稳出；B 级 14 条易崩；C 级 8 条做不出来 |
 
 运镜/人物/背景技巧见 [../guides/AI运镜与一致性指南.md](../guides/AI运镜与一致性指南.md)。

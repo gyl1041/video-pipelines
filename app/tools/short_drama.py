@@ -217,7 +217,16 @@ def stage_upscale(video_json, only, force):
 
 
 def stage_render(video_json):
-    run("make_video.py", video_json, "--no-tts", "--align")
+    run("make_video.py", video_json, "--no-tts", "--align", "--no-sfx")
+
+
+def stage_sfx(video_json, plan=None, auto=True):
+    args = [video_json, "--in-place"]
+    if plan:
+        args += ["--plan", plan]
+    elif auto:
+        args += ["--auto"]
+    run("sfx_mix.py", *args)
 
 
 def stage_qc(ep_dir):
@@ -232,12 +241,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("shots", help="projects/shortdrama/<名>/.../shots.json")
     ap.add_argument("--stage", choices=["all", "tts", "stills", "i2v", "lipsync", "upscale",
-                                        "render", "qc"], default="all")
+                                        "render", "sfx", "qc"], default="all")
     ap.add_argument("--only", default="", help="逗号分隔幕号，传 stills/i2v 局部重跑")
     ap.add_argument("--force", action="store_true", help="i2v 已有片段也重出")
     ap.add_argument("--keep", action="store_true", help="不关 TTS/ComfyUI 进程")
     ap.add_argument("--keep-servers", action="store_true",
-                    help="整集连续跑：ComfyUI 不逐镜重启") 
+                    help="整集连续跑：ComfyUI 不逐镜重启")
+    ap.add_argument("--no-sfx", action="store_true", help="不混环境音/拟音/BGM")
+    ap.add_argument("--sfx-plan", default="", help="指定 sfx.json；默认按台词/场景自动生成")
     ap.add_argument("--per-frame-face", action="store_true",
                     help="旧行为：i2v 后逐帧修脸（慢且脸抖，仅在静帧修脸无效时用）")
     args = ap.parse_args()
@@ -247,7 +258,7 @@ def main():
     video_json = str(ep_dir / "video.json")
 
     stages = ([args.stage] if args.stage != "all"
-              else ["tts", "stills", "i2v", "lipsync", "upscale", "render", "qc"])
+              else ["tts", "stills", "i2v", "lipsync", "upscale", "render", "sfx", "qc"])
     log(f"计划阶段: {' -> '.join(stages)}")
 
     for st in stages:
@@ -277,6 +288,13 @@ def main():
             stage_upscale(video_json, args.only, args.force)
         elif st == "render":
             stage_render(video_json)
+        elif st == "sfx":
+            if not Path(video_json).exists():
+                raise SystemExit("[err] 缺 video.json")
+            if args.no_sfx:
+                log("已指定 --no-sfx，跳过")
+            else:
+                stage_sfx(video_json, args.sfx_plan or None, auto=not args.sfx_plan)
         elif st == "qc":
             stage_qc(ep_dir)
     log(f"完成。成片: {ep_dir / 'out' / 'final.mp4'}")
