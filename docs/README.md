@@ -12,5 +12,6 @@
 | [guides/camera-and-consistency.md](guides/camera-and-consistency.md) | 运镜 39 条分级库 + 人物/背景一致性 |
 | [guides/prompt-techniques.md](guides/prompt-techniques.md) | 提示词公式（图片 vs 视频差异） |
 | [guides/prompt-builder.md](guides/prompt-builder.md) | 提示词生成器用法（模板热更新 + 反馈学习） |
+| [AUDIT-2026-12-13.md](AUDIT-2026-12-13.md) | 五条流水线能力审计：提示词/口型/拼接/音效/同步/质量/加速逐项结论 |
 | [pipelines.md](pipelines.md) | 四套流水线说明（旧版，保留） |
 | [skills/](skills/) | Claude skill 文本 |
