@@ -13,6 +13,7 @@
   sd_gen.py --engine sdxl -> 每镜关键帧（Juggernaut 写实底模 + IP-Adapter FaceID）
   i2v_gen.py --all -> 把**所有**镜头首帧转成动态片段（Wan2.1 + lightx2v 4步）
   lipsync.py    -> MuseTalk 重绘嘴型（**必须**在 upscale 之前，贴图固定 256x256）
+  face_gfpgan.py -> GFPGANv1.4 整帧重建人脸（根治 256 贴嘴嘴糊，~0.7s/帧；默认 engine=gfpgan）
   upscale.py    -> RealESRGAN 把 832x480 重建到 1920x1080（消除 i2v 的糊和噪）
   make_video.py -> Remotion 拼接 + 烧字幕（ShotScene 播 clip）
   qc.py -> 抽帧质检
@@ -24,8 +25,8 @@
 用法:
   py tools\\short_drama.py projects\\shortdrama\\<名>\\shots.json                # 全流程
   py tools\\short_drama.py projects\\shortdrama\\<名>\\shots.json --stage tts     # 只配音
-  ...   --stage stills | i2v | lipsync | upscale | render | qc
-  ...   --only 3,5 --force --keep
+  ...   --stage stills | i2v | lipsync | face | upscale | render | qc
+  ...   --only 3,5 --force --keep | --face-engine sdxl | --no-face
 """
 import argparse
 import json
@@ -50,6 +51,14 @@ def log(m):
 def run(script, *args, **kw):
     cmd = [sys.executable, str(TOOLS / script), *[str(a) for a in args]]
     log("RUN " + " ".join(cmd))
+    return subprocess.run(cmd, check=kw.pop("check", True), **kw)
+
+
+def run_sd(script, *args, **kw):
+    """用 SD WebUI 的 python 跑（face_gfpgan 需要 gfpgan+torch+insightface 在那边）。"""
+    sd_py = str(__import__("paths").SD_PY)
+    cmd = [sd_py, str(TOOLS / script), *[str(a) for a in args]]
+    log("RUN-SD " + " ".join(cmd))
     return subprocess.run(cmd, check=kw.pop("check", True), **kw)
 
 
@@ -213,6 +222,26 @@ def stage_lipsync(video_json, only, force, keep):
     run("lipsync.py", *args)
 
 
+def stage_face_restore(video_json, only, force, engine="gfpgan"):
+    # 必须在 lipsync 之后（会改嘴）、upscale 之前（补出的细节一起放大）。
+    # MuseTalk 贴嘴固定 256×256 → 嘴糊根因。默认 GFPGANv1.4 整帧重建（~0.7s/帧，blend 0.7 保纹理）。
+    kill_comfy()  # 释放显存
+    if engine == "sdxl":
+        args = [video_json]
+        if only:
+            args += ["--only", only]
+        if force:
+            args += ["--force"]
+        run("face_restore.py", *args)
+    else:
+        args = [video_json, "--blend", "0.7"]
+        if only:
+            args += ["--only", only]
+        if force:
+            args += ["--force"]
+        run_sd("face_gfpgan.py", *args)
+
+
 def stage_upscale(video_json, only, force):
     # 必须在 lipsync 之后：MuseTalk 贴图固定 256x256，先超分等于把糊放大
     args = [video_json]
@@ -247,8 +276,8 @@ def stage_qc(ep_dir):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("shots", help="projects/shortdrama/<名>/.../shots.json")
-    ap.add_argument("--stage", choices=["all", "check", "tts", "stills", "i2v", "lipsync", "upscale",
-                                        "render", "sfx", "qc"], default="all")
+    ap.add_argument("--stage", choices=["all", "check", "tts", "stills", "facestill", "i2v", "lipsync",
+                                        "face", "upscale", "render", "sfx", "qc"], default="all")
     ap.add_argument("--only", default="", help="逗号分隔幕号，传 stills/i2v 局部重跑")
     ap.add_argument("--force", action="store_true", help="i2v 已有片段也重出")
     ap.add_argument("--keep", action="store_true", help="不关 TTS/ComfyUI 进程")
@@ -259,6 +288,10 @@ def main():
     ap.add_argument("--strict-adapt", action="store_true", help="改编质检有硬伤时中止")
     ap.add_argument("--per-frame-face", action="store_true",
                     help="旧行为：i2v 后逐帧修脸（慢且脸抖，仅在静帧修脸无效时用）")
+    ap.add_argument("--face-engine", choices=["gfpgan", "sdxl"], default="gfpgan",
+                    help="修脸引擎：gfpgan（默认，GFPGANv1.4 快速重建 ~0.7s/帧）或 sdxl（FaceDetailer，慢）")
+    ap.add_argument("--no-face", action="store_true",
+                    help="跳过 lipsync 后的逐帧修脸（快，但保留 MuseTalk 256 嘴糊）")
     args = ap.parse_args()
 
     shots = str(Path(args.shots).resolve())
@@ -266,7 +299,9 @@ def main():
     video_json = str(ep_dir / "video.json")
 
     stages = ([args.stage] if args.stage != "all"
-              else ["check", "tts", "stills", "i2v", "lipsync", "upscale", "render", "sfx", "qc"])
+              else ["check", "tts", "stills", "i2v", "lipsync", "face", "upscale", "render", "sfx", "qc"])
+    if args.no_face and "face" in stages:
+        stages.remove("face")
     log(f"计划阶段: {' -> '.join(stages)}")
 
     for st in stages:
@@ -292,6 +327,10 @@ def main():
             if not Path(video_json).exists():
                 raise SystemExit("[err] 缺 video.json")
             stage_lipsync(video_json, args.only, args.force, args.keep)
+        elif st == "face":
+            if not Path(video_json).exists():
+                raise SystemExit("[err] 缺 video.json")
+            stage_face_restore(video_json, args.only, args.force, args.face_engine)
         elif st == "upscale":
             if not Path(video_json).exists():
                 raise SystemExit("[err] 缺 video.json")

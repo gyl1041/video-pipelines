@@ -162,16 +162,17 @@ D:\APP\python\python.exe E:\AutoVideo\tools\sd_charref.py E:\AutoVideo\projects\
 ```powershell
 D:\APP\python\python.exe E:\AutoVideo\tools\short_drama.py E:\AutoVideo\projects\shortdrama\<名>\ep01\shots.json
 ```
-内部依次：`tts_multi`（多角色配音→video.json，并回填 i2v_prompt/style/negative/wardrobe）→ `sd_gen --engine sdxl`（每镜关键帧，静帧阶段自动关 aimdo）→ `i2v_gen --all`（**所有镜头**转动态，自动开 aimdo）→ `lipsync`（MuseTalk 重绘嘴型，先杀 ComfyUI 腾显存）→ `upscale`（Real-ESRGAN 重建 1080p）→ `make_video --no-tts --align` → `qc`。
+内部依次：`tts_multi`（多角色配音→video.json，并回填 i2v_prompt/style/negative/wardrobe）→ `sd_gen --engine sdxl`（每镜关键帧，静帧阶段自动关 aimdo）→ `i2v_gen --all`（**所有镜头**转动态，自动开 aimdo）→ `lipsync`（MuseTalk 重绘嘴型，先杀 ComfyUI 腾显存）→ `face_gfpgan`（GFPGANv1.4 整帧重建，根治 256 嘴糊；`--face-engine sdxl` 回退 FaceDetailer）→ `upscale`（Real-ESRGAN 重建 1080p）→ `make_video --no-tts --align` → `qc`。
 
 分阶段/局部重跑：
 ```powershell
-... short_drama.py <shots.json> --stage tts|stills|i2v|lipsync|upscale|render|qc
+... short_drama.py <shots.json> --stage tts|stills|i2v|lipsync|face|upscale|render|qc
 ... short_drama.py <shots.json> --stage i2v --only 3,5 --force
 ... short_drama.py <shots.json> --stage lipsync --only 3,5 --force
+... short_drama.py <shots.json> --stage face --only 2,3,5 --face-engine gfpgan
 ```
 
-> ⚠️ **`lipsync` → `upscale` 顺序不能反**：MuseTalk v15 的嘴部贴图**固定 256×256**，先超分再贴嘴等于把 256 的糊重新盖回 1080p 画面上，超分白做。`--stage all` 已按正确顺序串联，手工单跑时别搞反。
+> ⚠️ **`lipsync` → `face` → `upscale` 顺序不能反**：MuseTalk v15 的嘴部贴图**固定 256×256**，先超分（或先 face）再贴嘴等于把糊盖回 1080p。正确是 lipsync 定嘴 → face 用 GFPGAN 整帧补锐嘴 → upscale 放大。`--stage all` 已按此顺序串联。
 **关3→关4（先样图再全量）**：先 `--stage tts`，再只出 1 张样例图 `sd_gen --engine sdxl --only <代表镜>` 给用户确认；确认后再 `--stage stills` 全量关键帧，然后 `--stage i2v --only 1,2` 看 2 镜样片（动态/人脸），都 OK 才整片 i2v（否则整片重转很费时）。
 
 ## 步骤 4.5 · 转场（红果式：声音跨切点 + 换景闪白）
@@ -198,10 +199,23 @@ D:\APP\python\python.exe E:\AutoVideo\tools\short_drama.py E:\AutoVideo\projects
 
 > `overlapFrames = 0` 时自动退回旧的幕内音频模式，P1/P2/P3 不受影响。
 
-## 步骤 4.6 · 清晰度（超分：嘴糊的根治）
+## 步骤 4.6 · 清晰度（嘴糊根治：face_gfpgan 重建 + 超分）
 
-**"人物在对口型但嘴巴是模糊的"不是 MuseTalk 参数问题，是 i2v 只有 832×480 + MuseTalk 贴图 256×256 两件事叠加。**解法只有超分，且必须放在口型同步之后。
+**"人物对口型但嘴巴模糊"的根因：i2v 只有 832×480 + MuseTalk 贴图固定 256×256。**
+根治分两步，且都必须放在 lipsync 之后：
 
+**① face 阶段（默认 engine=gfpgan，~0.7s/帧）：整帧重建人脸，把 256 嘴糊补锐。**
+```powershell
+# 用 SD WebUI 的 python 跑（装了 gfpgan + insightface + torch）
+E:\sd-webui-aki-v4.10\python\python.exe E:\AutoVideo\tools\face_gfpgan.py <video.json> --only 2,3,5 --blend 0.7
+# 或直接走总编排： short_drama.py <shots.json> --stage face
+```
+- 原理：insightface SCRFD 检测 → 5 点仿射对齐 512 → GFPGANv1.4 重建 → 逆变换羽化贴回整帧。
+  RealESRGAN 只是放大造不出唇纹，**GFPGAN 才是真正补嘴部细节那一步**。
+- `blend 0.7`（修复脸×原脸融合）：1.0 最锐但磨皮/塑料感重，0.7 锐度与皮肤纹理平衡。实测嘴部清晰度 4→7.5，无重影变形、身份一致。
+- 依赖：`pip install gfpgan basicsr`（basicsr 需 patch `functional_tensor`→`functional`）+ insightface + `GFPGANv1.4.pth` 放 `<SD_HOME>/models/GFPGAN/`。检测用 insightface，**不下载** facexlib retinaface/parsenet。
+
+**② upscale 阶段：把重建后的整帧放大到 1080p。**
 ```powershell
 D:\APP\python\python.exe E:\AutoVideo\tools\upscale.py E:\AutoVideo\projects\shortdrama\<名>\ep01\video.json --only 3,5
 ```
