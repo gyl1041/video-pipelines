@@ -11,7 +11,7 @@
 python prompt_builder.py --text "雨夜，女主站在街头，抬头看向路灯，特写，侧光，冷漠"
 
 # 批量补全 shots.json（缺 visual/i2v_prompt 的镜头）
-python tools\\prompt_builder.py --fill projects\\shortdrama\\<项目>\\ep01\\shots.json --dry-run
+python prompt_builder.py --fill E:\\AI\\projects\\shortdrama\\<项目>\\ep01\\shots.json --dry-run
 python prompt_builder.py --fill ... --apply
 
 # 反馈（rating 1~5；add 是你手动加的、希望被记住的词）
@@ -32,15 +32,14 @@ import sys
 import time
 from pathlib import Path
 
-_HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(_HERE))
+sys.path.insert(0, r"E:\AI\pipelines\autovideo\tools")
 try:
     import camera_moves as cm
 except Exception:
     cm = None
 
-PACK_PATH = Path(__file__).resolve().with_name("prompt_templates.json")
-FEEDBACK_PATH = Path(__file__).resolve().with_name("prompt_feedback.jsonl")
+PACK_PATH = Path(r"E:\AI\pipelines\autovideo\tools\prompt_templates.json")
+FEEDBACK_PATH = Path(r"E:\AI\pipelines\autovideo\tools\prompt_feedback.jsonl")
 
 _cache = {"mtime": 0, "pack": None}
 
@@ -264,6 +263,39 @@ def build_i2v(text: str, move_key: str = None, cast: list = None) -> str:
 
 # ---------- 批量填充 ----------
 
+SHOT_MAP = {
+    "wide": "wide establishing shot", "extreme_wide": "extreme wide establishing shot",
+    "full": "full shot", "medium": "medium shot", "medium_close": "medium close-up",
+    "close": "close-up", "extreme_close": "extreme close-up", "macro": "macro shot",
+    "ots": "over-the-shoulder shot",
+    "远景": "wide establishing shot", "全景": "full shot", "中景": "medium shot",
+    "中近景": "medium close-up", "近景": "close shot", "特写": "close-up",
+    "大特写": "extreme close-up", "微距": "macro shot", "过肩": "over-the-shoulder shot",
+}
+SHOT_PHRASES = ("extreme wide establishing shot", "wide establishing shot", "full shot",
+                "medium close-up", "medium shot", "close-up", "extreme close-up",
+                "macro shot", "over-the-shoulder shot")
+
+
+def apply_shot_size(sh: dict, visual: str) -> str:
+    """按 shots.json 的 shot_size / emphasis 注入英文镜头词，避免与 visual 里已有的重复"""
+    sz = sh.get("shot_size")
+    if not sz and sh.get("emphasis"):
+        sz = "close"
+    en = SHOT_MAP.get(str(sz).strip()) if sz else None
+    if not en:
+        return visual
+    v = visual or ""
+    for k in SHOT_PHRASES:
+        v = v.replace(k, "")
+    v = " ".join(v.replace(", ,", ",").split())
+    v = v.strip(" ,")
+    out = f"{en}, {v}" if v else en
+    if sh.get("emphasis"):
+        out += ", dramatic emphasis, detailed texture, shallow depth of field"
+    return out
+
+
 def fill(shots_path: Path, apply: bool = False, only: set = None, force: bool = False):
     data = json.loads(shots_path.read_text(encoding="utf-8-sig"))
     ep_dir = shots_path.parent
@@ -280,7 +312,8 @@ def fill(shots_path: Path, apply: bool = False, only: set = None, force: bool = 
             continue
         need_v = force or not sh.get("visual")
         need_i = force or not sh.get("i2v_prompt")
-        if not (need_v or need_i):
+        sz = sh.get("shot_size") or ("close" if sh.get("emphasis") else "")
+        if not (need_v or need_i or sz):
             continue
         text = sh.get("cn") or sh.get("desc") or sh.get("action") or sh.get("narration") or ""
         cast_names = sh.get("cast") or ([sh["speaker"]] if sh.get("speaker") and sh["speaker"] != "旁白" else [])
@@ -289,6 +322,11 @@ def fill(shots_path: Path, apply: bool = False, only: set = None, force: bool = 
         if need_v:
             sh["visual"] = build_visual(text, style, cast, loc)
             changed += 1
+        if sz:
+            newv = apply_shot_size(sh, sh.get("visual", ""))
+            if newv != sh.get("visual"):
+                sh["visual"] = newv
+                changed += 1
         if need_i:
             sh["i2v_prompt"] = build_i2v(text, sh.get("move"), cast)
             changed += 1

@@ -74,6 +74,35 @@ D:\APP\python\python.exe E:\AutoVideo\tools\short_split.py 文案.txt --name <�
 
 > 说明：背景“像素级一致”更强做法是**每个 location 先出一张背景 plate**，再在其上局部重绘人物；本流水线默认用“同 env+同 seed”近似，够用且省时。需要更强一致性再上 plate。
 
+## 步骤 0.8 · 二次加工（强制，禁止逐句搬运）
+
+用户给的小说/文案**不能原样进 shots.json**。先按 `docs/guides/adaptation.md` 做改编，再写分镜：
+
+1. **拆 beat**：只留有动作、有冲突、有信息增量的事件单元；标出可删的心理/背景/重复段落。
+2. **删**：心理描写、设定说明、重复对话、寒暄过场、无法视觉化的抽象内容。
+3. **并**：同场景连续小动作合一镜；多人说同一件事只留一人。
+4. **加**：特写（情绪/手部/道具）、大特写、反应镜、插入镜、空镜、蒙太奇、声音设计（sfx.json）、字幕卡。
+5. **压台词**：单句 ≤30 字（硬上限 40）；同义只留最狠一句；能用画面说的不说。
+6. **调节奏**：0~3s 钩子 → 建立 → 升级 → 高潮 → 落点；每 15~20 秒一个情绪点；快慢交替。
+
+分镜字段补充：
+
+```json
+"shot_size": "wide|medium|medium_close|close|extreme_close|macro|ots",
+"emphasis": true,
+"pace": "fast|normal|slow"
+```
+
+- `prompt_builder.py --fill` 会把 `shot_size`/`emphasis` 自动注入英文 visual（重点镜默认按特写处理）。
+- 改编完成、写 shots.json 后，**必须跑质检**：
+
+```powershell
+D:\APP\python\python.exe tools\adapt_check.py <ep01>\shots.json
+D:\APP\python\python.exe tools\adapt_check.py <ep01>\shots.json --strict
+```
+
+红线：不改核心剧情/人物关系/结局；删的是表达不是因果；改编结果先给用户确认（四关闸门第 1 关），确认后才 TTS/出图。
+
 ## 步骤 1 · 写分镜（shots.json，节奏为王）
 
 输出 `projects\shortdrama\<名>\ep01\shots.json`（字段见下）。**每镜一句台词、2~5 秒**，13~18 镜凑 ~1 分钟；长台词拆两镜，别拖。

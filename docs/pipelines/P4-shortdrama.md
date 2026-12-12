@@ -20,6 +20,9 @@ D:\APP\python\python.exe tools/short_drama.py `
 # 单阶段重跑： --stage tts|stills|i2v|lipsync|face|upscale|render|qc  [--only 2,5] [--force]
 ```
 
+> **先改编，再分镜**：用户给的小说/文案禁止逐句搬运。按 [二次加工规范](../guides/adaptation.md) 删心理/背景/重复内容，补特写/反应镜/空镜/声音，压缩台词（单句≤30字），设计 钩子→升级→高潮→落点 的节奏。
+> 写完 shots.json 先跑 `tools/adapt_check.py <shots.json>`（`--strict` 可卡流水线），通过再 TTS/出图。
+
 ## 编排（9 步，顺序不可乱）
 ```
 shots.json（每镜含 i2v_prompt / speaker / cast / scene）
