@@ -15,6 +15,7 @@ series.json: characters.<名>.voice 决定音色，缺失则用 narrator_voice�
 
 用法: py tools\tts_multi.py projects\novel\长夜将至\ep01\shots.json
 """
+import os
 import argparse
 import json
 import shutil
@@ -23,9 +24,8 @@ import time
 import wave
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-_here = __import__("os").path.dirname(__import__("os").path.abspath(__file__))
-sys.path.insert(0, __import__("os").path.join(_here, "_vendor"))
+ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
+sys.path.insert(0, os.environ.get("WHITEBOARD_ROOT", "/opt/whiteboard"))
 sys.stdout.reconfigure(encoding="utf-8")
 import make_whiteboard as wb  # noqa: E402
 

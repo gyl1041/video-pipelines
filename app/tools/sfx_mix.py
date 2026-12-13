@@ -65,9 +65,9 @@ from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-ROOT = Path(os.environ.get("AUTOVIDEO_ROOT", r"E:\AI\engines\autovideo"))
-ASSETS = Path(os.environ.get("SFX_ASSETS", r"E:\AI\assets\sfx"))
-FFMPEG = os.environ.get("FFMPEG", r"E:\ffmpeg-5.1.2-essentials_build\bin\ffmpeg.exe")
+ROOT = Path(os.environ.get("AUTOVIDEO_ROOT", "/opt/autovideo"))
+ASSETS = Path(os.environ.get("SFX_ASSETS", "/opt/assets/sfx"))
+FFMPEG = os.environ.get("FFMPEG", (os.environ.get("FFMPEG") or "ffmpeg"))
 SR = 48000
 
 TYPES = {

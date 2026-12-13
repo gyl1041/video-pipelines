@@ -29,11 +29,11 @@ import uuid
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
 PUBLIC = ROOT / "public"
-COMFY_ROOT = Path(__import__("paths").COMFY_ROOT)
+COMFY_ROOT = Path(os.environ.get("COMFY_DIR", "/opt/ComfyUI/ComfyUI"))
 COMFY_URL = "http://127.0.0.1:8188"
-FFMPEG = str(__import__("paths").FFMPEG)
+FFMPEG = os.environ.get("FFMPEG") or "ffmpeg"
 MODEL = "RealESRGAN_x4plus.pth"
 # 中间帧一律放纯 ASCII 目录：中文路径在 cv2/PIL 里容易炸
 WORK = Path(tempfile.gettempdir()) / "autovideo_upscale"
@@ -189,7 +189,7 @@ def main():
     ap.add_argument("--height", type=int, default=1080)
     ap.add_argument("--model", default=MODEL)
     ap.add_argument("--engine", choices=["esrgan", "ffmpeg"], default="esrgan",
-                    help="ffmpeg=lanczos+轻锐化，秒级；esrgan=逐帧模型，慢")
+                    help="ffmpeg=lanczos+锐化，秒级但细节略软；esrgan=逐帧模型，慢")
     ap.add_argument("--fast", action="store_true",
                     help="用 RealESRGAN_x4plus_anime_6B（快约 3 倍，细节略软；赶时间用）")
     ap.add_argument("--dry-run", action="store_true")
@@ -255,7 +255,7 @@ def main():
         log(f"超分模型就绪：{args.model}")
 
         for i, sc, clip in jobs:
-            d = WORK / cfg_path.parent.name / f"{i:02d}"
+            d = cfg_path.parent / "_tmp" / "upscale" / f"{i:02d}"
             shutil.rmtree(d, ignore_errors=True)
             d.mkdir(parents=True, exist_ok=True)
             frames_dir = d / "in"

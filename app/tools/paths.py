@@ -46,9 +46,9 @@ ROOT = APP
 PYTHON = Path(sys.executable)
 
 FFMPEG = _path("FFMPEG_BIN", "ffmpeg", ["ffmpeg", "ffmpeg.exe"],
-               r"E:\ffmpeg-5.1.2-essentials_build\bin\ffmpeg.exe")
+               (os.environ.get("FFMPEG") or "ffmpeg"))
 FFPROBE = _path("FFPROBE_BIN", "ffprobe", ["ffprobe", "ffprobe.exe"],
-                r"E:\ffmpeg-5.1.2-essentials_build\bin\ffprobe.exe")
+                (os.environ.get("FFPROBE") or "ffprobe"))
 NPX = _path("NPX_BIN", "npx", ["npx.cmd", "npx"], r"D:\node-v24.11.1-win-x64\npx.cmd")
 
 # Browser for Remotion (optional). Missing -> Remotion downloads its own headless Chrome.
@@ -67,9 +67,9 @@ SD_PY = SD_HOME / "python" / "python.exe"
 SD_HOST = _cfg.get("sd_host") or os.environ.get("SD_HOST") or "http://127.0.0.1:7860"
 
 # ComfyUI --------------------------------------------------------------
-COMFY_ROOT = _path("COMFY_ROOT", "comfy_root", [], r"E:\ComfyUI\ComfyUI", "ComfyUI")
+COMFY_ROOT = _path("COMFY_ROOT", "comfy_root", [], os.environ.get("COMFY_DIR", "/opt/ComfyUI/ComfyUI"), "ComfyUI")
 COMFY_PY = _path("COMFY_PY", "comfy_py", [],
-                 r"D:\APP\python312\python.exe")
+                 (os.environ.get("COMFY_PY") or sys.executable))
 if not COMFY_PY.exists():
     COMFY_PY = PYTHON
 COMFY_URL = _cfg.get("comfy_url") or os.environ.get("COMFY_URL") or "http://127.0.0.1:8188"

@@ -1,0 +1,40 @@
+# LatentSync 口型服务镜像（1.5=256 / 1.6=512，靠环境变量切换）
+# 构建： docker build -f deploy/Dockerfile.latentsync -t av-latentsync .
+FROM nvidia/cuda:12.1.1-cudnn8-devel-ubuntu22.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
+    PIP_TRUSTED_HOST=pypi.tuna.tsinghua.edu.cn \
+    PYTHONUNBUFFERED=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git curl ca-certificates build-essential python3.10 python3.10-venv python3.10-dev \
+        ffmpeg libgl1 libglib2.0-0 libsm6 libxext6 libxrender1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && python3.10 -m venv /opt/venv
+
+ENV PATH=/opt/venv/bin:$PATH
+RUN pip install -U pip wheel setuptools \
+    && pip install torch==2.5.1 torchvision==0.20.1 torchaudio==2.5.1 \
+        --index-url https://download.pytorch.org/whl/cu121
+
+RUN git clone --depth 1 https://github.com/bytedance/LatentSync.git /opt/LatentSync
+
+WORKDIR /opt/LatentSync
+# 关键：排除 mediapipe（PyPI 已下架，推理不需要）；onnx 固定 1.16.2
+RUN grep -v -e '^mediapipe' -e '^onnx==' -e '^onnxruntime' requirements.txt > /tmp/req.txt \
+    && pip install -r /tmp/req.txt \
+    && pip install "onnx==1.16.2" onnxruntime-gpu insightface==0.7.3 \
+    && pip install DeepCache diffusers transformers accelerate
+
+ENV LAT_ROOT=/opt/LatentSync \
+    LAT_CONFIG=configs/unet/stage2_512.yaml \
+    LAT_CKPT=checkpoints/latentsync_unet_1.6.pt \
+    LAT_RESOLUTION=512 \
+    PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+
+# 权重从挂载的 /models/LatentSync 软链进来（compose 里做），这里只保证目录存在
+RUN mkdir -p checkpoints/whisper && ln -sf /models/LatentSync/* checkpoints/ 2>/dev/null || true
+
+EXPOSE 8189
+CMD ["python", "-c", "print('LatentSync 就绪：用 deploy/lipsync_batch.sh 或 tools/lipsync.py 调用')"]

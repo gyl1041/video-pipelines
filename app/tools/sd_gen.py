@@ -7,6 +7,7 @@
 用法:
   py tools\sd_gen.py projects\science\<项目>\video.json [--keep] [--only 1,3,5] [--seed 12345]
 """
+import os
 import argparse
 import base64
 import json
@@ -14,12 +15,14 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-_here = __import__("os").path.dirname(__import__("os").path.abspath(__file__))
-sys.path.insert(0, __import__("os").path.join(_here, "_vendor"))
+ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
+sys.path.insert(0, os.environ.get("WHITEBOARD_ROOT", "/opt/whiteboard"))
+sys.path.insert(0, os.environ.get("AI_TOOLS", str(Path(__file__).resolve().parent)))
+from asset_route import ensure_link  # noqa: E402  (产物落项目目录，public 用 junction)
 sys.stdout.reconfigure(encoding="utf-8")
 
 import sd_lineart as sl  # noqa: E402
+import camera_moves as cam  # noqa: E402  (运镜/构图：静帧按这一镜后面怎么动来留余地)
 
 # 科学/推文风格 -> 模型
 STYLE_MODEL = {
@@ -113,8 +116,9 @@ def main():
     cfg_path = Path(args.config).resolve()
     cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
     proj = cfg_path.parent.name
-    out_dir = ROOT / "public" / "images" / proj
-    out_dir.mkdir(parents=True, exist_ok=True)
+    # 规范化：真实文件在项目目录 stills/，public/images/<proj> 用 junction 指过来（Remotion 照旧可用）
+    out_dir = cfg_path.parent / "stills"
+    ensure_link(ROOT / "public" / "images" / proj, out_dir)
     # 若场景已指定 src（推文 pipeline），按其路径落盘
 
     # 系列配置（角色参考图 / LoRA）
@@ -127,6 +131,11 @@ def main():
         if sc.get("src"):
             return ROOT / "public" / str(sc["src"]).replace("\\", "/")
         return out_dir / f"scene-{i:02d}.png"
+
+    # 整集一起算运镜决策（带上下文：前后镜、情绪、是否换场），
+    # 静帧构图要按「这一镜后面怎么动」留余地
+    moves = cam.plan(cfg["scenes"])
+    move_keys = {i: k for i, (k, _why) in enumerate(moves, 1)}
 
     only = {int(x) for x in args.only.split(",") if x.strip().isdigit()}
     todo = []
@@ -216,6 +225,9 @@ def main():
                 # 否则 SDXL 会按每镜不同构图把外套"重新随机"一遍（全片衣服颜色不一致）
                 if face.get("wardrobe"):
                     vis = f"{vis}, {face['wardrobe']}"
+                # 构图留余地：这一镜后面要推/要横摇，静帧就得先留出空间，
+                # 否则 i2v 一动主体就出画或被裁掉（运镜与静帧必须成对设计）
+                vis = f"{vis}, {cam.framing(sc, move_keys.get(i))}"
                 prompt = build_prompt(vis, style, lora_cfg)
                 seed = sc.get("seed")
                 if seed is None:

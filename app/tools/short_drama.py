@@ -13,7 +13,7 @@
   sd_gen.py --engine sdxl -> 每镜关键帧（Juggernaut 写实底模 + IP-Adapter FaceID）
   i2v_gen.py --all -> 把**所有**镜头首帧转成动态片段（Wan2.1 + lightx2v 4步）
   lipsync.py    -> MuseTalk 重绘嘴型（**必须**在 upscale 之前，贴图固定 256x256）
-  face_gfpgan.py -> GFPGANv1.4 整帧重建人脸（根治 256 贴嘴嘴糊，~0.7s/帧；默认 engine=gfpgan）
+  face_restore.py -> SDXL FaceDetailer 低 denoise 重建脸部细节（补回嘴/皮肤的糊，必须在 lipsync 之后）
   upscale.py    -> RealESRGAN 把 832x480 重建到 1920x1080（消除 i2v 的糊和噪）
   make_video.py -> Remotion 拼接 + 烧字幕（ShotScene 播 clip）
   qc.py -> 抽帧质检
@@ -26,7 +26,7 @@
   py tools\\short_drama.py projects\\shortdrama\\<名>\\shots.json                # 全流程
   py tools\\short_drama.py projects\\shortdrama\\<名>\\shots.json --stage tts     # 只配音
   ...   --stage stills | i2v | lipsync | face | upscale | render | qc
-  ...   --only 3,5 --force --keep | --face-engine sdxl | --no-face
+  ...   --only 3,5 --force --keep
 """
 import argparse
 import json
@@ -37,9 +37,10 @@ import time
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-COMFY_ROOT = str(__import__("paths").COMFY_ROOT)
-COMFY_PY = str(__import__("paths").COMFY_PY)
+ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
+COMFY_ROOT = os.environ.get("COMFY_DIR", "/opt/ComfyUI/ComfyUI")
+COMFY_PY = os.environ.get("COMFY_PY") or sys.executable
+SD_PY = os.environ.get("SD_PY") or sys.executable  # face_gfpgan 用它（gfpgan+torch cu124+insightface）
 TOOLS = ROOT / "tools"
 DEVNULL = subprocess.DEVNULL
 
@@ -55,9 +56,7 @@ def run(script, *args, **kw):
 
 
 def run_sd(script, *args, **kw):
-    """用 SD WebUI 的 python 跑（face_gfpgan 需要 gfpgan+torch+insightface 在那边）。"""
-    sd_py = str(__import__("paths").SD_PY)
-    cmd = [sd_py, str(TOOLS / script), *[str(a) for a in args]]
+    cmd = [SD_PY, str(TOOLS / script), *[str(a) for a in args]]
     log("RUN-SD " + " ".join(cmd))
     return subprocess.run(cmd, check=kw.pop("check", True), **kw)
 
@@ -154,7 +153,8 @@ def _patch_video_from_shots(shots_path):
         if idx >= len(shots):
             break
         sh = shots[idx]
-        for k in ("i2v_prompt", "i2v_seed", "style", "negative", "camera", "on_screen", "lip"):
+        for k in ("i2v_prompt", "i2v_seed", "style", "negative", "camera", "move",
+                  "on_screen", "lip"):
             if sh.get(k) is not None:
                 sc[k] = sh[k]
         # 同场景 → 同环境前缀 + 同 seed（背景连贯）
@@ -211,10 +211,13 @@ def stage_i2v(video_json, only, force, keep):
     run("i2v_gen.py", *args)
 
 
-def stage_lipsync(video_json, only, force, keep):
-    # MuseTalk 要独占 8G：先杀 ComfyUI（i2v 阶段刚跑完，服务可能还在）
+def stage_lipsync(video_json, only, force, keep, engine="latentsync", steps=20, guidance=1.5, no_deepcache=False):
+    # 口型引擎要独占 8G：先杀 ComfyUI（i2v 阶段刚跑完，服务可能还在）
     kill_comfy()
-    args = [video_json]
+    args = [video_json, "--engine", engine, "--steps", str(steps),
+            "--guidance", str(guidance)]
+    if no_deepcache:
+        args.append("--no-deepcache")
     if only:
         args += ["--only", only]
     if force:
@@ -222,9 +225,24 @@ def stage_lipsync(video_json, only, force, keep):
     run("lipsync.py", *args)
 
 
+def stage_face_still(video_json, only, force, keep=False):
+    """在静帧上修脸（1 张/镜）——i2v 从清晰的脸开始，帧间才稳定。
+    这是 2026-12-11 的新默认；逐帧修脸只在 --per-frame-face 时用。"""
+    args = [video_json]
+    if only:
+        args += ["--only", only]
+    if force:
+        args += ["--force"]
+    if keep:
+        args += ["--keep"]
+    run("face_still.py", *args)
+
+
 def stage_face_restore(video_json, only, force, engine="gfpgan"):
-    # 必须在 lipsync 之后（会改嘴）、upscale 之前（补出的细节一起放大）。
-    # MuseTalk 贴嘴固定 256×256 → 嘴糊根因。默认 GFPGANv1.4 整帧重建（~0.7s/帧，blend 0.7 保纹理）。
+    # 必须在 lipsync 之后（会改嘴）、upscale 之前（补出来的细节要一起放大）
+    # MuseTalk 出的嘴部是 256x256 贴图 → 嘴糊的根因。
+    # 默认引擎 gfpgan（GFPGANv1.4 逐帧快速重建，~0.7s/帧，blend 0.7 保皮肤纹理）；
+    # --face-engine sdxl 切回旧的 SDXL FaceDetailer（更慢但唇纹更强，需 series.json 参考图）。
     kill_comfy()  # 释放显存
     if engine == "sdxl":
         args = [video_json]
@@ -276,32 +294,42 @@ def stage_qc(ep_dir):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("shots", help="projects/shortdrama/<名>/.../shots.json")
-    ap.add_argument("--stage", choices=["all", "check", "tts", "stills", "facestill", "i2v", "lipsync",
-                                        "face", "upscale", "render", "sfx", "qc"], default="all")
+    ap.add_argument("--stage", choices=["all", "check", "tts", "stills", "facestill", "i2v", "lipsync", "face", "upscale",
+                                        "render", "sfx", "qc"], default="all")
     ap.add_argument("--only", default="", help="逗号分隔幕号，传 stills/i2v 局部重跑")
     ap.add_argument("--force", action="store_true", help="i2v 已有片段也重出")
     ap.add_argument("--keep", action="store_true", help="不关 TTS/ComfyUI 进程")
+    ap.add_argument("--per-frame-face", action="store_true",
+                    help="旧行为：i2v 之后逐帧修脸（慢且脸会抖，仅在静帧修脸无效时再用）")
+    ap.add_argument("--no-face", action="store_true",
+                    help="跳过 lipsync 后的逐帧修脸阶段（更快，但保留 MuseTalk 256 嘴糊）")
+    ap.add_argument("--face-engine", choices=["gfpgan", "sdxl"], default="gfpgan",
+                    help="修脸引擎：gfpgan（默认，GFPGANv1.4 快速重建）或 sdxl（SDXL FaceDetailer，慢）")
     ap.add_argument("--keep-servers", action="store_true",
-                    help="整集连续跑：ComfyUI 不逐镜重启")
+                    help="整集连续跑：ComfyUI 不逐镜重启（省 ~35s/镜），结束时统一关闭")
+    ap.add_argument("--lipsync-engine", choices=["latentsync", "musetalk"], default="latentsync",
+                    help="口型引擎：latentsync（默认，扩散 25fps，嘴更自然）/ musetalk（旧，30fps 贴图）")
+    ap.add_argument("--ls-steps", type=int, default=20, help="LatentSync 推理步数")
+    ap.add_argument("--ls-guidance", type=float, default=1.5, help="LatentSync guidance_scale")
+    ap.add_argument("--ls-no-deepcache", action="store_true", help="LatentSync 关 DeepCache")
     ap.add_argument("--no-sfx", action="store_true", help="不混环境音/拟音/BGM")
     ap.add_argument("--sfx-plan", default="", help="指定 sfx.json；默认按台词/场景自动生成")
     ap.add_argument("--strict-adapt", action="store_true", help="改编质检有硬伤时中止")
-    ap.add_argument("--per-frame-face", action="store_true",
-                    help="旧行为：i2v 后逐帧修脸（慢且脸抖，仅在静帧修脸无效时用）")
-    ap.add_argument("--face-engine", choices=["gfpgan", "sdxl"], default="gfpgan",
-                    help="修脸引擎：gfpgan（默认，GFPGANv1.4 快速重建 ~0.7s/帧）或 sdxl（FaceDetailer，慢）")
-    ap.add_argument("--no-face", action="store_true",
-                    help="跳过 lipsync 后的逐帧修脸（快，但保留 MuseTalk 256 嘴糊）")
     args = ap.parse_args()
 
     shots = str(Path(args.shots).resolve())
     ep_dir = Path(shots).parent
     video_json = str(ep_dir / "video.json")
 
+    # 新默认顺序：静帧上修脸（1 张/镜）→ i2v → 口型 → 逐帧修脸(补 MuseTalk 256 嘴糊) → 超分 → 渲染
+    # face 默认开启：MuseTalk 用 256×256 贴嘴，嘴部注定发虚；face 阶段逐帧 SDXL FaceDetailer 低降噪补回。
+    # 想跳过（快，但嘴糊）用 --no-face；--per-frame-face 保留兼容。
     stages = ([args.stage] if args.stage != "all"
-              else ["check", "tts", "stills", "i2v", "lipsync", "face", "upscale", "render", "sfx", "qc"])
+              else ["check", "tts", "stills", "facestill", "i2v", "lipsync", "face", "upscale", "render", "sfx", "qc"])
     if args.no_face and "face" in stages:
         stages.remove("face")
+    if args.per_frame_face and args.stage == "all" and "face" not in stages:
+        stages.insert(stages.index("upscale"), "face")
     log(f"计划阶段: {' -> '.join(stages)}")
 
     for st in stages:
@@ -322,11 +350,14 @@ def main():
         elif st == "i2v":
             if not Path(video_json).exists():
                 raise SystemExit("[err] 缺 video.json")
-            stage_i2v(video_json, args.only, args.force, args.keep)
+            stage_i2v(video_json, args.only, args.force,
+                      args.keep or args.keep_servers)
         elif st == "lipsync":
             if not Path(video_json).exists():
                 raise SystemExit("[err] 缺 video.json")
-            stage_lipsync(video_json, args.only, args.force, args.keep)
+            stage_lipsync(video_json, args.only, args.force, args.keep,
+                          engine=args.lipsync_engine, steps=args.ls_steps,
+                          guidance=args.ls_guidance, no_deepcache=args.ls_no_deepcache)
         elif st == "face":
             if not Path(video_json).exists():
                 raise SystemExit("[err] 缺 video.json")

@@ -49,7 +49,7 @@ def main():
     ap.add_argument("--feather", type=int, default=16)
     ap.add_argument("--dilation", type=int, default=20)
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--keep", action="store_true", help="跑完不关 ComfyUI")
+    ap.add_argument("--keep", action="store_true", help="跑完不关 ComfyUI（整集连续跑复用）")
     args = ap.parse_args()
 
     cfg_path = Path(args.config).resolve()

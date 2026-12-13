@@ -26,8 +26,8 @@ import sys
 import wave
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, __import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)), "_vendor"))
+ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
+sys.path.insert(0, os.environ.get("WHITEBOARD_ROOT", "/opt/whiteboard"))
 sys.stdout.reconfigure(encoding="utf-8")
 import make_whiteboard as wb  # noqa: E402
 

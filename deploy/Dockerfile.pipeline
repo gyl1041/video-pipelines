@@ -1,0 +1,52 @@
+# 流水线镜像（编排：tts / stills / i2v 调度 / lipsync 客户端 / render / qc）
+# 不含 ComfyUI 与 LatentSync 本体（它们是独立服务），只装客户端依赖。
+# 构建： docker build -f deploy/Dockerfile.pipeline -t av-pipeline .
+FROM nvidia/cuda:12.1.1-cudnn8-runtime-ubuntu22.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
+    PIP_TRUSTED_HOST=pypi.tuna.tsinghua.edu.cn \
+    PYTHONUNBUFFERED=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git curl ca-certificates build-essential python3.10 python3.10-venv python3.10-dev \
+        ffmpeg fonts-noto-cjk libgl1 libglib2.0-0 libnss3 libatk1.0-0 libatk-bridge2.0-0 \
+        libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
+        libgbm1 libasound2 \
+    && rm -rf /var/lib/apt/lists/* \
+    && python3.10 -m venv /opt/venv
+
+ENV PATH=/opt/venv/bin:$PATH
+RUN pip install -U pip wheel setuptools \
+    && pip install requests pillow numpy opencv-python-headless soundfile librosa \
+        fastapi uvicorn python-multipart edge-tts tqdm einops omegaconf
+
+# LatentSync 直接装进本镜像（与 ComfyUI 分服务），这样 lipsync 阶段不需要额外容器
+RUN git clone --depth 1 https://github.com/bytedance/LatentSync.git /opt/LatentSync \
+    && cd /opt/LatentSync \
+    && grep -v -e '^mediapipe' -e '^onnx==' -e '^onnxruntime' requirements.txt > /tmp/req.txt \
+    && pip install -r /tmp/req.txt \
+    && pip install "onnx==1.16.2" onnxruntime-gpu insightface==0.7.3 DeepCache \
+    && pip install diffusers transformers accelerate
+
+# Node 20（Remotion 渲染）
+RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
+    && apt-get install -y nodejs && rm -rf /var/lib/apt/lists/* \
+    && npm config set registry https://registry.npmmirror.com
+
+WORKDIR /opt/autovideo
+COPY package.json package-lock.json ./
+RUN npm install
+COPY . .
+RUN npx --yes remotion browser ensure || true
+
+ENV AUTOVIDEO_ROOT=/opt/autovideo \
+    AV_DATA=/data/projects \
+    AV_SCRATCH=/data/_scratch \
+    AV_MODELS=/models \
+    COMFY_URL=http://comfyui:8188 \
+    LAT_ROOT=/opt/LatentSync \
+    LAT_PY=/opt/venv/bin/python
+
+ENTRYPOINT ["/bin/bash"]
+CMD ["-lc", "python deploy/check_env.py"]

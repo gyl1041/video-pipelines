@@ -15,13 +15,14 @@
 用法:
   py tools\\short_split.py 文案.txt --name zuihouyidan --series 最后一单 [--secs 60] [--episodes auto|N]
 """
+import os
 import argparse
 import json
 import math
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
 CPS = 4.2          # 中文语速：字/秒
 FILL = 0.85        # 有效台词占比
 

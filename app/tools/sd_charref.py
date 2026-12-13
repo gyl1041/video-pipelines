@@ -9,15 +9,15 @@
 用法:
   py tools\\sd_charref.py projects\\shortdrama\\<名> [--only 秦禹] [--backend auto|comfy|a1111]
 """
+import os
 import argparse
 import json
 import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-_here = __import__("os").path.dirname(__import__("os").path.abspath(__file__))
-sys.path.insert(0, __import__("os").path.join(_here, "_vendor"))
+ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
+sys.path.insert(0, os.environ.get("WHITEBOARD_ROOT", "/opt/whiteboard"))
 sys.path.insert(0, str(ROOT / "tools"))
 sys.stdout.reconfigure(encoding="utf-8")
 import sd_lineart as sl  # noqa: E402
@@ -87,6 +87,7 @@ def main():
     series = json.loads(sp.read_text(encoding="utf-8-sig"))
     ref_dir = sd / "ref"
     ref_dir.mkdir(exist_ok=True)
+    only = {x.strip() for x in args.only.split(",") if x.strip()}
 
     style = series.get("style", {})
     ckpt = style.get("base_model") or sl.MODEL_25D
@@ -104,7 +105,7 @@ def main():
             if not use_ckpt:
                 raise SystemExit(f"[err] ComfyUI 里找不到底模 {ckpt}")
             for name, ch in series["characters"].items():
-                if args.only and args.only != name:
+                if only and name not in only:
                     continue
                 seed = int(ch.get("seed", 12345))
                 app = ", ".join(x for x in (ch.get("appearance", ""), ch.get("wardrobe", "")) if x)
@@ -128,7 +129,7 @@ def main():
         try:
             sl.set_model(ckpt)
             for name, ch in series["characters"].items():
-                if args.only and args.only != name:
+                if only and name not in only:
                     continue
                 seed = ch.get("seed", 12345)
                 lora = ch.get("lora")

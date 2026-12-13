@@ -3,15 +3,15 @@
 """视频质检：时长对账 / 抽帧 / 空白检测 / 拼版
 用法: py tools\qc.py projects\intro\demo\out\final.mp4
 """
+import os
 import json
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-import paths as _paths
-FFMPEG = _paths.FFMPEG
-FFPROBE = _paths.FFPROBE
+FFMPEG = Path((os.environ.get("FFMPEG") or "ffmpeg"))
+FFPROBE = Path((os.environ.get("FFPROBE") or "ffprobe"))
 
 def probe_dur(p):
     out = subprocess.run([str(FFPROBE), "-v", "error", "-show_entries", "format=duration",
@@ -46,7 +46,8 @@ def main():
             report["warnings"].append(f"时长偏差 {dur-expect:+.2f}s（视频 {dur:.1f}s / 配音 {expect:.1f}s）")
 
     # 抽帧
-    tmp = Path(tempfile.mkdtemp())
+    tmp = video.parent / "_tmp" / "qc"
+    tmp.mkdir(parents=True, exist_ok=True)
     shots = []
     fracs = [0.05, 0.25, 0.45, 0.65, 0.85, 0.97]
     for i, f in enumerate(fracs):

@@ -5,12 +5,13 @@
   py tools\preview_compare.py --prompt "..." --models "模型A;模型B;模型C" [--count 1]
 输出: out\preview\cmp-<i>-<序号>.png + out\preview\compare-sheet.png
 """
+import os
 import argparse
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, __import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)), "_vendor"))
+ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
+sys.path.insert(0, os.environ.get("WHITEBOARD_ROOT", "/opt/whiteboard"))
 sys.stdout.reconfigure(encoding="utf-8")
 import sd_lineart as sl  # noqa: E402
 

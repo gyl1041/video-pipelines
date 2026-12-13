@@ -1,0 +1,36 @@
+# ComfyUI 服务镜像（出图 + i2v + 超分）
+# 构建： docker build -f deploy/Dockerfile.comfyui -t av-comfyui .
+# 运行： 见 docker-compose.yml
+FROM nvidia/cuda:12.1.1-cudnn8-runtime-ubuntu22.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
+    PIP_TRUSTED_HOST=pypi.tuna.tsinghua.edu.cn \
+    PYTHONUNBUFFERED=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git curl ca-certificates build-essential python3.10 python3.10-venv python3.10-dev \
+        ffmpeg libgl1 libglib2.0-0 libsm6 libxext6 libxrender1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && python3.10 -m venv /opt/venv
+
+ENV PATH=/opt/venv/bin:$PATH
+RUN pip install -U pip wheel setuptools
+
+# torch 与宿主机驱动匹配的 cu121
+RUN pip install torch==2.5.1 torchvision==0.20.1 torchaudio==2.5.1 \
+        --index-url https://download.pytorch.org/whl/cu121
+
+RUN git clone --depth 1 https://github.com/comfyanonymous/ComfyUI.git /opt/ComfyUI/ComfyUI \
+    && cd /opt/ComfyUI/ComfyUI \
+    && pip install -r requirements.txt \
+    && pip install insightface "onnx==1.16.2" onnxruntime-gpu
+
+# 常用节点：Manager + IPAdapter(角色一致性 FaceID)
+RUN cd /opt/ComfyUI/ComfyUI/custom_nodes \
+    && git clone --depth 1 https://github.com/ltdrdata/ComfyUI-Manager.git \
+    && git clone --depth 1 https://github.com/cubiq/ComfyUI_IPAdapter_plus.git
+
+WORKDIR /opt/ComfyUI/ComfyUI
+EXPOSE 8188
+CMD ["python", "main.py", "--listen", "0.0.0.0", "--port", "8188"]

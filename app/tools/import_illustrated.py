@@ -6,13 +6,14 @@
 生成 dst\video.json（image 场景）+ dst\out\audio\cue-XX.wav + dst\out\cues.json，
 之后用 --no-tts 直接渲染，无需重新配音。
 """
+import os
 import argparse
 import json
 import shutil
 import wave
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
 GAP_MS = 150
 MOTIONS = ["zoomIn", "panRight", "zoomOut", "panLeft", "zoomIn", "panUp"]
 

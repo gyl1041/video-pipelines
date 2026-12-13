@@ -1,0 +1,55 @@
+# 模型清单（按目标路径放置，合计约 55–60 GB）
+# 国内建议用 ModelScope（速度快）；境外可用 HuggingFace（设 HF_ENDPOINT=https://hf-mirror.com）
+# 表格：目标路径 | 大小 | 来源（示例，按你实际仓库/文件名对齐）
+
+## ComfyUI 模型（挂到 /models/comfyui → 容器内 ComfyUI/models）
+
+# 底模：写实 SDXL
+checkpoints/Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors          | 7.1G  | HuggingFace / ModelScope
+# 角色一致性：IP-Adapter FaceID PlusV2（SDXL）
+ipadapter/ip-adapter-faceid-plusv2_sdxl.bin                            | 1.0G  | h94/IP-Adapter-FaceID
+loras/ip-adapter-faceid-plusv2_sdxl_lora.safetensors                   | 0.4G  | h94/IP-Adapter-FaceID
+clip_vision/CLIP-ViT-H-14-laion2B-s32B-b79F.safetensors                | 2.5G  | h94/IP-Adapter-FaceID
+
+# 图生视频：Wan2.1 I2V 14B 480p（普通 fp8，切勿用 _scaled）
+diffusion_models/wan2.1_i2v_480p_14B_fp8_e4m3fn.safetensors            | 15G   | Kijai/WanVideo_comfy
+text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors                   | 6.4G  | Comfy-Org/Wan_2.1_ComfyUI_repackaged
+clip_vision/clip_vision_h.safetensors                                  | 1.2G  | 同上
+vae/wan_2.1_vae.safetensors                                           | 0.25G | 同上
+
+# 加速 LoRA：lightx2v 4 步蒸馏（必须，否则 20 步太慢）
+loras/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors   | 0.6G  | lightx2v/Wan2.1-I2V-14B-480P-StepDistill-CfgDistill
+
+# 超分
+upscale_models/RealESRGAN_x4plus.pth                                   | 64M   | ai-forever/Real-ESRGAN
+upscale_models/RealESRGAN_x2plus.pth                                   | 64M   | 同上
+# 可选：更快但细节略逊
+upscale_models/RealESRGAN_x4plus_anime_6B.pth                          | 18M   | 同上
+
+# 人脸检测（IPAdapter + GFPGAN 都用）
+insightface/models/buffalo_l/                                          | 320M  | insightface（首次自动下载，或手动放置）
+
+## 其它模型（挂到 /models）
+
+# 磨皮：GFPGAN v1.4（整帧人脸重建）
+GFPGAN/GFPGANv1.4.pth                                                  | 332M  | TencentARC/GFPGAN
+
+# LatentSync 权重（二选一）
+LatentSync/latentsync_unet.pt                                          | 4.7G  | ByteDance/LatentSync-1.5   # 256，8G 可跑
+LatentSync/latentsync_unet_1.6.pt                                      | 5.0G  | ByteDance/LatentSync-1.6   # 512，需 ≥18G，云上推荐
+LatentSync/whisper/tiny.pt                                             | 75M   | openai/whisper-tiny
+LatentSync/whisper/small.pt                                            | 461M  | openai/whisper-small（cross_attention_dim=768 时用）
+
+# LLM：Qwen3 MoE（vLLM 推理，AWQ 4bit）
+llm/Qwen3-30B-A3B-Instruct-AWQ/                                       | 17G   | Qwen/Qwen3-30B-A3B-Instruct-AWQ
+
+## 临时/可选
+# Wan2.2 TI2V-5B 720p（想要更高画质再上）
+# diffusion_models/wan2.2_ti2v_5B_fp8_e4m3fn.safetensors              | 5.0G  | muse/Wan2.2-TI2V-5B-FP8
+# vae/wan2.2_vae.safetensors                                          | 0.66G | 同上
+
+# ---- 快速下载示例（ModelScope）----
+# pip install modelscope
+# python -c "from modelscope import snapshot_download as d; print(d('AI-ModelScope/Juggernaut-XL', cache_dir='/models/comfyui/checkpoints'))"
+# 或者用 huggingface-cli（设 HF_ENDPOINT=https://hf-mirror.com）：
+# HF_ENDPOINT=https://hf-mirror.com huggingface-cli download ByteDance/LatentSync-1.6 --local-dir /models/LatentSync

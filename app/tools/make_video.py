@@ -18,14 +18,12 @@ from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-ROOT = Path(__file__).resolve().parent.parent
-import paths as _paths
-WB = Path(__file__).resolve().parent / "_vendor"
-FFMPEG = _paths.FFMPEG
-FFPROBE = _paths.FFPROBE
-EDGE = _paths.BROWSER
-NPX = _paths.NPX
-
+ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
+WB = Path(r"E:\whiteboard")
+FFMPEG = Path((os.environ.get("FFMPEG") or "ffmpeg"))
+FFPROBE = Path((os.environ.get("FFPROBE") or "ffprobe"))
+EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
+NPX = Path(os.environ.get("NPX") or shutil.which("npx") or "npx")
 sys.path.insert(0, str(WB))
 import make_whiteboard as wb  # noqa: E402  复用 TTS / SRT 工具
 
@@ -122,7 +120,14 @@ def build_props(cfg: dict, cues, out_dir: Path):
         elif sc.get("clip"):
             # 有 i2v 素材时不能用 min_frames 撑长：素材只有 1.2s，撑到 2.5s 只能慢放 0.5x，
             # 既抖又把 MuseTalk 对好的口型拉长一倍。宁可留一小段末帧停住。
-            frames = need
+            _cf = sc.get("clipFrames"); _cfps = sc.get("clipFps") or fps
+            if _cf:
+                # 场景时长 = max(片段真实时长, 台词所需时长)
+                # 取较大值：片段短时保住台词不被截（否则尾音丢失）；片段长时照片段播、台词说完即切
+                clip_at = int(round(float(_cf) / float(_cfps) * fps))
+                frames = max(clip_at, need)
+            else:
+                frames = need
         else:
             frames = max(int(cfg["min_frames"]), need)
         item = {k: v for k, v in sc.items() if k not in ("narration",)}
@@ -356,7 +361,7 @@ def main():
         log(f"[done] {out_dir / 'final.mp4'}")
     elif raw.exists():
         shutil.copyfile(raw, out_dir / "final.mp4")
-        log(f"[done] {out_dir / 'final.mp4'} (未烧字幕)")
+        log(f"[done] {out_dir / 'final.mp4'} (无字幕)")
 
     if not args.no_sfx and (out_dir / "final.mp4").exists():
         apply_sfx(cfg_path, cfg, out_dir)

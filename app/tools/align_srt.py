@@ -29,7 +29,7 @@ def ts(ms):
 
 def load_chunks():
     import importlib.util
-    spec = importlib.util.spec_from_file_location("mv", Path(__file__).resolve().parent / "make_video.py")
+    spec = importlib.util.spec_from_file_location("mv", (Path(__file__).resolve().parent / "make_video.py"))
     mv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mv)
     return mv.split_cue

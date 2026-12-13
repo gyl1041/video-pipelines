@@ -1,0 +1,124 @@
+# AutoVideo 云上编排
+#
+# 用法：
+#   docker compose --profile core up -d          # ComfyUI（出图/i2v/超分）
+#   docker compose --profile llm up -d           # vLLM（LLM）
+#   docker compose run --rm pipeline             # 进流水线容器跑一集
+#
+# 前提：宿主机装 nvidia-container-toolkit，且一张卡 ≥24G
+# 单卡时注意：ComfyUI 与 vLLM 不要同时吃满，用 profile 控制。
+
+services:
+  comfyui:
+    profiles: ["core"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.comfyui
+    image: av-comfyui
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=0
+      - HF_ENDPOINT=https://hf-mirror.com
+    ports:
+      - "8188:8188"
+    volumes:
+      - ../models/comfyui:/opt/ComfyUI/ComfyUI/models
+      - comfy_input:/opt/ComfyUI/ComfyUI/input
+      - comfy_output:/opt/ComfyUI/ComfyUI/output
+      - comfy_temp:/opt/ComfyUI/ComfyUI/temp
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8188/system_stats',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+  latentsync:
+    profiles: ["core"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.latentsync
+    image: av-latentsync
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=0
+      - LAT_CONFIG=${LAT_CONFIG:-configs/unet/stage2_512.yaml}
+      - LAT_CKPT=${LAT_CKPT:-checkpoints/latentsync_unet_1.6.pt}
+      - LAT_RESOLUTION=${LAT_RESOLUTION:-512}
+    volumes:
+      - ../models/LatentSync:/models/LatentSync:ro
+      - ../data/_scratch/ls_work:/work
+      - hf_cache:/root/.cache/huggingface
+    working_dir: /opt/LatentSync
+    entrypoint: ["/bin/bash", "-lc"]
+    command: ["ls -l checkpoints || true"]
+    restart: "no"
+
+  vllm:
+    profiles: ["llm"]
+    image: vllm/vllm-openai:latest
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=0
+      - HF_ENDPOINT=https://hf-mirror.com
+    command:
+      - "--model"
+      - "/models/llm/${LLM_DIR:-Qwen3-30B-A3B-Instruct-AWQ}"
+      - "--served-model-name"
+      - "${LLM_MODEL:-Qwen3-30B-A3B-Instruct-AWQ}"
+      - "--api-key"
+      - "${LLM_KEY:-sk-local-0000}"
+      - "--max-model-len"
+      - "16384"
+      - "--gpu-memory-utilization"
+      - "0.85"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../models/llm:/models/llm:ro
+      - hf_cache:/root/.cache/huggingface
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/v1/models',timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+
+  pipeline:
+    profiles: ["run"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.pipeline
+    image: av-pipeline
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=0
+      - AUTOVIDEO_ROOT=/opt/autovideo
+      - AV_DATA=/data/projects
+      - AV_SCRATCH=/data/_scratch
+      - AV_MODELS=/models
+      - COMFY_URL=http://comfyui:8188
+      - LLM_BASE=http://vllm:8000/v1
+      - LLM_MODEL=${LLM_MODEL:-Qwen3-30B-A3B-Instruct-AWQ}
+      - LAT_ROOT=/opt/LatentSync
+      - LAT_PY=/opt/venv/bin/python
+      - LAT_CONFIG=${LAT_CONFIG:-configs/unet/stage2_512.yaml}
+      - LAT_CKPT=${LAT_CKPT:-checkpoints/latentsync_unet_1.6.pt}
+      - LAT_RESOLUTION=${LAT_RESOLUTION:-512}
+      - PYTHONIOENCODING=utf-8
+    volumes:
+      - ..:/opt/autovideo
+      - ../data:/data
+      - ../models:/models
+      - ../models/LatentSync:/opt/LatentSync/checkpoints:ro
+      - hf_cache:/root/.cache
+    depends_on:
+      - comfyui
+    stdin_open: true
+    tty: true
+
+volumes:
+  comfy_input:
+  comfy_output:
+  comfy_temp:
+  hf_cache:
