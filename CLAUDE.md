@@ -3,6 +3,15 @@
 > 这个仓库是「一个 video.json / shots.json 生成整支视频」的自动化流水线。
 > 你在本目录下工作时，先读这份文件，再读对应 skill。
 
+## ⚠️ 如果用户让你「部署/安装/调试环境」
+
+**严格按 `deploy/CLAUDE_DEPLOY_RUNBOOK.md` 执行**，从 STEP 1 开始，不许跳步。
+- 每步输出 `STEP n: OK|FAIL` 并追加到 `.install_state`
+- 禁止 sudo / apt / rm -rf / curl|bash
+- 会话中断先读 `.install_state` 续跑
+- 未知错误：收集证据 → 给 2 个方案 → 停下等用户选
+
+
 ## 环境
 
 - 代码根：本目录（`AUTOVIDEO_ROOT`，Linux 通常是 `/opt/autovideo`）
