@@ -5,20 +5,60 @@
 
 ---
 
+## ⚡ 一键安装（推荐：用 Claude Code 直接做视频）
+
+```bash
+git clone git@github.com:gyl1041/video-pipelines.git /opt/autovideo
+cd /opt/autovideo
+
+sudo bash deploy/install_all.sh              # 标准：系统+ComfyUI+LatentSync+Node+Claude Code+Skills
+# 可选：
+#   --with-llm      再加 vLLM + Qwen3-30B（自己出剧本，不花 token 钱）
+#   --with-models   顺带下模型（约 40G，慢）
+```
+
+装完三步：
+
+```bash
+# 1) 起 ComfyUI（另一个终端/或 nohup）
+python /opt/ComfyUI/ComfyUI/main.py --listen 127.0.0.1 --port 8188 &
+
+# 2) 登录 Claude（三选一）
+claude                 # 浏览器授权
+claude setup-token     # 长期 token
+export ANTHROPIC_API_KEY=sk-xxx          # 或中转：ANTHROPIC_BASE_URL=...
+
+# 3) 开工
+cd /opt/autovideo && claude
+# 然后对它说：做一条短剧，题材：第九特区，30 秒
+```
+
+Claude 会自动读到：
+- 仓库根 `CLAUDE.md`（项目规则、命令、排查顺序）
+- `~/.claude/skills/video-{intro,science,novel,shortdrama}/SKILL.md`（四条流水线）
+
+> 用 DeepSeek/其它中转跑 Claude Code：
+> `export ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic ANTHROPIC_AUTH_TOKEN=sk-xxx`
+
+---
+
 ## 0. 目录说明
 
 ```
 deploy/
+  install_all.sh       ★ 一键装（系统 + Claude Code + Skills + 可选模型）
   avconf.py           统一配置（环境变量优先，禁止硬编码路径）
   port_to_linux.py    Windows→Linux 代码补丁（幂等，带 --check）
   check_env.py        环境自检（缺什么一目了然）
   cost_log.py         成本记账（按集记录 GPU 时长）
   run_episode.sh      跑一集：记账 + 日志 + 可选自动关机
-  bootstrap.sh        裸机一键安装（不用 Docker）
+  bootstrap.sh        裸机一键安装（不用 Docker，install_all 会调用它）
+  fetch_models.py     按分组下载模型（ModelScope）
   Dockerfile.comfyui / Dockerfile.latentsync / Dockerfile.pipeline
   docker-compose.yml  core / llm / run 三种 profile
   env.example         环境变量模板
   models.manifest     模型清单（路径 + 大小 + 来源）
+  skills/             Claude Code 技能：video-intro/science/novel/shortdrama
   vendor/             随仓库携带：make_whiteboard.py（TTS）、asset_route.py
 ```
 
