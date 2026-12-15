@@ -8,6 +8,7 @@
 | [pipelines/P2-science.md](pipelines/P2-science.md) | 科普（SD 出图 + 叠加） |
 | [pipelines/P3-novel.md](pipelines/P3-novel.md) | 小说推文（角色一致性） |
 | [pipelines/P4-shortdrama.md](pipelines/P4-shortdrama.md) | 短剧（全动态 1 分钟） |
+| [pipelines/P5-drama-anime-local.md](pipelines/P5-drama-anime-local.md) | 动漫短剧本地 8G 版（Wan2.1 + animagine + 场景板裁切 + 剪辑 QC，2026-12-15 已跑通） |
 | [guides/storyboard-bible.md](guides/storyboard-bible.md) | 分镜设定书五节结构（人物资产/场景光线/站位连续性/分镜台词/声音剪辑） |
 | [guides/camera-and-consistency.md](guides/camera-and-consistency.md) | 运镜 39 条分级库 + 人物/背景一致性 |
 | [guides/prompt-techniques.md](guides/prompt-techniques.md) | 提示词公式（图片 vs 视频差异） |
