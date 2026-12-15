@@ -16,6 +16,7 @@
 | [guides/sfx-and-audio.md](guides/sfx-and-audio.md) | 环境音/拟音/BGM：sfx.json 结构、程序化音效库、自动计划、混音参数 |
 | [guides/prompt-builder.md](guides/prompt-builder.md) | 提示词生成器用法（模板热更新 + 反馈学习） |
 | [guides/drama-anime-upgrade.md](guides/drama-anime-upgrade.md) | **P5 动漫短剧升级方案**：角色 LoRA / 广角场景裁切多机位 / Wan2.2 A14B / 对白口型 / 剪辑语法 / 量化 QC（含为什么这么改） |
+| [guides/jimeng-ai-drama-canvas-study.md](guides/jimeng-ai-drama-canvas-study.md) | 即梦 AI 短剧画布拆解（参考图资产库 + [图片N] 锚定 + 结构化分镜 prompt + R01-R06 审批版本 + 多镜头段落 + 时间线，2026-12-15） |
 | [AUDIT-2026-12-13.md](AUDIT-2026-12-13.md) | 五条流水线能力审计：提示词/口型/拼接/音效/同步/质量/加速逐项结论 |
 | [pipelines.md](pipelines.md) | 四套流水线说明（旧版，保留） |
 | [skills/](skills/) | Claude skill 文本 |
