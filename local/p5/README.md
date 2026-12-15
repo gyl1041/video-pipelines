@@ -85,7 +85,23 @@ D:\APP\python\python.exe tools\drama_anime.py E:\AI\projects\shortdrama\<项目>
 - **i2v 阶段默认只跑「已确认」镜头**；未确认会跳过并提示。紧急时加 `--allow-unapproved` 或 `--force`。
 - 审批过期自动失效：重新生成 stills 会把该镜状态重置为「待检查」、版本 +1。
 
-### 4. 待补（本地硬件/模型缺口）
-- 参考图控制：IP-Adapter Plus + ControlNet SDXL（未装）
-- 角色 LoRA / 主体参考图库 `refs/`（未下载/未训练）
+### 4. 参考图控制（2026-12-15 已装并接进 make_keyframes）
+- 已下载：
+  - `E:\ComfyUI\ComfyUI\models\ipadapter\ip-adapter-plus_sdxl_vit-h.safetensors`（808MB，IP-Adapter Plus SDXL）
+  - `E:\ComfyUI\ComfyUI\models\controlnet\controlnet-canny-sdxl-1.0-fp16.safetensors`（2.3GB，SDXL Canny）
+  - CLIP Vision 用现成的 `CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors`
+- 新增 `make_charrefs.py`：给每个角色生成 `refs/<cid>.png`（全身正面、白底；不要挂建筑 LoRA，否则画出建筑设定图）
+  ```powershell
+  python tools\make_charrefs.py <项目> [--force]
+  ```
+- make_keyframes 自动挂 `IPAdapterAdvanced`（ref=首角色 `refs/<cid>.png`，默认 weight_type=`style transfer`，单角色 0.55 / 双角色 0.4；`--no-ipadapter` 关闭、`--ipadapter-weight` 手调）
+- 可选 ControlNet：shot 里 `"controlnet": {"image": "refs/layout.png", "strength": 0.7, "type": "canny"}`（已实现 canny 分支，未做 UI）
+- 实测：IP-Adapter 后角色长相/画风跨镜头明显更稳（s02/s05 与 ref 一致），但：
+  - 用 linear 权重会把参考图的「白底全身」构图带进来 → 改用 `style transfer`；
+  - 双人镜只挂一个 ref，另一角色仍会漂；
+  - 0.55 特写易出「漫画分格/眼睛怪」→ 特写镜降到 0.4–0.45 更好。
+- 角色 LoRA：本地未装 kohya/训练环境，暂用「角色参考图 + IP-Adapter」替代（可按需再训）
+
+### 5. 待补
+- 双人镜两张参考图（IPAdapter 只能单图，可考虑 IPAdapterBatch / 区域）
 - 多镜头段落生成：本地 Wan 只能单镜，靠多镜 + 剪辑模拟

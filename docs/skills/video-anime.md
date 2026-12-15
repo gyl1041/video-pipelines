@@ -48,6 +48,13 @@ clips/ · out/{audio,subs.srt,final.mp4,qc-report.md,review-sheet.png}
 - ⚠️ 仍有残留：国风 LoRA 会把房间画成「古风宅院/精装木屋」而非「贫困土坯土屋」；要更强需再加「土墙肌理/砖炕/土灶」LoRA 或换中国乡村题材底模。
 - 视频：Wan2.1 I2V-14B 480p fp8 + lightx2v 4步；超分 RealESRGAN_x4plus_anime_6B（`--stage upscale`）。
 
+## 角色一致性（IP-Adapter Plus，已装）
+- 参考图：`python tools\make_charrefs.py <项目>` → 生 `refs/<cid>.png`（白底全身，不挂建筑 LoRA）
+- make_keyframes 自动把 `refs/<cid>.png` 挂到 `IPAdapterAdvanced`（默认 `style transfer`，单角色 0.55 / 双角色 0.4）；`--no-ipadapter` 关闭
+- 模型：`models/ipadapter/ip-adapter-plus_sdxl_vit-h.safetensors`、`models/controlnet/controlnet-canny-sdxl-1.0-fp16.safetensors`
+- 可选 ControlNet：shot 加 `"controlnet": {"image": "...", "strength": 0.7, "type": "canny"}`
+- ⚠️ linear 权重会带入白底构图 → 用 `style transfer`；特写 0.4–0.45；双人镜只挂一张 ref 另一个角色会漂
+
 ## 已知坑
 - ComfyUI 新版 aimdo 跑 Wan 报 `HostBuffer.read_file_slice failed`（Windows error 1450）→ 启动加 `--disable-pinned-memory --disable-fast-disk`（i2v_gen 已固化）。
 - img2img denoise 0.7 会把人物抹掉 → 有角色镜头走 txt2img（make_keyframes 已默认）。
