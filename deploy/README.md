@@ -52,6 +52,7 @@ deploy/
   check_env.py        环境自检（缺什么一目了然）
   cost_log.py         成本记账（按集记录 GPU 时长）
   run_episode.sh      跑一集：记账 + 日志 + 可选自动关机
+  CLAUDE_DRAMA_ANIME_UPGRADE.md  ★ P5 动漫短剧升级任务书（交给 DSW 上的 Claude 执行；设计见 docs/guides/drama-anime-upgrade.md）
   bootstrap.sh        裸机一键安装（不用 Docker，install_all 会调用它）
   fetch_models.py     按分组下载模型（ModelScope）
   Dockerfile.comfyui / Dockerfile.latentsync / Dockerfile.pipeline
