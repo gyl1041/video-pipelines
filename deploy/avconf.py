@@ -38,8 +38,28 @@ LAT_PY = os.environ.get("LAT_PY", "")
 LAT_WORK = _p("LAT_WORK", str(SCRATCH / "ls_work"))
 # 1.5 = 256 人脸（8G 可跑）；1.6 = 512 人脸（需 18-20G，云上推荐）
 LAT_CONFIG = os.environ.get("LAT_CONFIG", "configs/unet/stage2_512.yaml")
-LAT_CKPT = os.environ.get("LAT_CKPT", "checkpoints/latentsync_unet_1.6.pt")
+LAT_CKPT = os.environ.get("LAT_CKPT", "checkpoints/latentsync_unet.pt")
 LAT_RESOLUTION = int(os.environ.get("LAT_RESOLUTION", "512"))
+
+# ---------- P5 · drama_anime 模式（增量；不影响默认 P4） ----------
+# 默认模式保持 P4 兼容；新流程用 CLI --mode drama_anime 或 PIPELINE_MODE=drama_anime 启用。
+PIPELINE_MODE = os.environ.get("PIPELINE_MODE", "short_drama")
+SD_CKPT = os.environ.get("SD_CKPT", "illustrious_xl")
+SD_STYLE_LORA = os.environ.get("SD_STYLE_LORA", "")
+# 新流程默认 A14B；部署缺失/显存不足时由 i2v 自动降级 wan22_5b 并打日志 [warn] fallback wan22_5b
+WAN_ENGINE = os.environ.get("WAN_ENGINE", "wan22_a14b")
+WAN_STEPS = int(os.environ.get("WAN_STEPS", "4"))
+WAN_CFG = float(os.environ.get("WAN_CFG", "1.0"))
+WAN_CANDIDATES = int(os.environ.get("WAN_CANDIDATES", "2"))
+NARRATION_MAX = float(os.environ.get("NARRATION_MAX", "0.20"))
+
+# ---------- P6 · jimeng_pro 模式（音频先行 / 9:16 竖屏；不影响默认模式） ----------
+PRO_ASPECT = os.environ.get("PRO_ASPECT", "9:16")
+PRO_FPS = int(os.environ.get("PRO_FPS", "25"))
+PRO_TARGET_DURATION = float(os.environ.get("PRO_TARGET_DURATION", "90"))
+PRO_MAX_LINE_CHARS = int(os.environ.get("PRO_MAX_LINE_CHARS", "15"))
+PRO_QC_STAB_MEDIAN_MAX = float(os.environ.get("PRO_QC_STAB_MEDIAN_MAX", "26"))
+PRO_QC_STAB_P95_MAX = float(os.environ.get("PRO_QC_STAB_P95_MAX", "62"))
 
 # ---------- LLM（vLLM OpenAI 兼容） ----------
 LLM_BASE = os.environ.get("LLM_BASE", "http://127.0.0.1:8000/v1")
@@ -85,6 +105,20 @@ def summary() -> str:
         ("LAT_CONFIG", LAT_CONFIG),
         ("LAT_CKPT", LAT_CKPT),
         ("LAT_RESOLUTION", LAT_RESOLUTION),
+        ("PIPELINE_MODE", PIPELINE_MODE),
+        ("SD_CKPT", SD_CKPT),
+        ("SD_STYLE_LORA", SD_STYLE_LORA),
+        ("WAN_ENGINE", WAN_ENGINE),
+        ("WAN_STEPS", WAN_STEPS),
+        ("WAN_CFG", WAN_CFG),
+        ("WAN_CANDIDATES", WAN_CANDIDATES),
+        ("NARRATION_MAX", NARRATION_MAX),
+        ("PRO_ASPECT", PRO_ASPECT),
+        ("PRO_FPS", PRO_FPS),
+        ("PRO_TARGET_DURATION", PRO_TARGET_DURATION),
+        ("PRO_MAX_LINE_CHARS", PRO_MAX_LINE_CHARS),
+        ("PRO_QC_STAB_MEDIAN_MAX", PRO_QC_STAB_MEDIAN_MAX),
+        ("PRO_QC_STAB_P95_MAX", PRO_QC_STAB_P95_MAX),
         ("LLM_BASE", LLM_BASE),
         ("LLM_MODEL", LLM_MODEL),
         ("ffmpeg", ffmpeg()),

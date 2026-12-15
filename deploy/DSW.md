@@ -1,5 +1,12 @@
 # PAI-DSW 部署手册（最快跑通一条短剧）
 
+> ⚠️ **最新完整 DSW 独立安装流程、33 个模型清单与全部参数记录已迁到仓库 `DSW/` 目录**：
+> - 安装：[`DSW/README.md`](../DSW/README.md)
+> - 模型：[`DSW/MODELS.md`](../DSW/MODELS.md)
+> - 工具与参数：[`DSW/PIPELINE_AND_PARAMS.md`](../DSW/PIPELINE_AND_PARAMS.md)
+>
+> 一键部署：`bash deploy/install_cloud_all.sh`。本页保留为最短说明；下方旧模型列表（Wan2.1 / 40G）已过时，以 `deploy/models.manifest` 与 `DSW/MODELS.md` 为准。
+
 > 适用：阿里云 PAI-DSW，**A10 24G**（推荐）或 A100 80G。
 > 不需要 sudo、不需要 Docker。
 
@@ -42,33 +49,24 @@ bash deploy/install_dsw.sh
 
 ---
 
-## 2. 下模型（约 40G，一次就够）
+## 2. 下模型（33 个文件 / 约 76.6 GiB，一次就够）
 
 ```bash
-P=/mnt/workspace/venvs/av/bin/python
-$P deploy/fetch_models.py --list                 # 看分组
-$P deploy/fetch_models.py --group core --root /mnt/workspace/models          # 约 35G
-$P deploy/fetch_models.py --group latentsync16 --root /mnt/workspace/models  # 1.6 权重 5G
+# 唯一真源：deploy/models.manifest（rel|bytes|sha256|url|note）
+WORK=/mnt/workspace JOBS=4 bash deploy/fetch_models_ms.sh
+# 或只下模型阶段（同时完成 LatentSync/insightface 软链、.env、ComfyUI 补丁与启动）：
+bash deploy/install_cloud_all.sh --only-models --no-smoke
 ```
 
-下完按 `deploy/models.manifest` 核对目录（ModelScope 的目录名可能和 ComfyUI 期望不同）：
+完整 33 个文件清单（底模 / LoRA / IP-Adapter / ControlNet / BiRefNet_lite / Wan2.2 A14B / LatentSync 1.6 / insightface 等）、
+来源、改名与软链见 [`DSW/MODELS.md`](../DSW/MODELS.md)。下载后自检：
 
-```
-/mnt/workspace/models/
-  comfyui/checkpoints/Juggernaut-XL_v9_*.safetensors
-  comfyui/diffusion_models/wan2.1_i2v_480p_14B_fp8_e4m3fn.safetensors
-  comfyui/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors
-  comfyui/clip_vision/clip_vision_h.safetensors
-  comfyui/vae/wan_2.1_vae.safetensors
-  comfyui/loras/lightx2v_I2V_14B_480p_*.safetensors
-  comfyui/upscale_models/RealESRGAN_x4plus.pth
-  comfyui/ipadapter/ip-adapter-faceid-plusv2_sdxl.bin
-  LatentSync/latentsync_unet_1.6.pt
-  LatentSync/whisper/tiny.pt
-  GFPGAN/GFPGANv1.4.pth
+```bash
+source /mnt/workspace/av/.env
+/mnt/workspace/venvs/av/bin/python deploy/check_env.py
 ```
 
-ComfyUI 通过 `extra_model_paths` 认路径：在 `$COMFY_DIR/extra_model_paths.yaml` 写
+ComfyUI 通过 `extra_model_paths` 认路径（安装脚本自动写，11 项）：在 `$COMFY_DIR/extra_model_paths.yaml` 写
 ```yaml
 av:
   base_path: /mnt/workspace/models/comfyui
@@ -78,9 +76,14 @@ av:
   clip_vision: clip_vision
   vae: vae
   loras: loras
+  controlnet: controlnet
   upscale_models: upscale_models
   ipadapter: ipadapter
+  insightface: insightface
+  background_removal: background_removal
 ```
+
+> BiRefNet_lite 还需 `python deploy/patch_comfy_birefnet.py --comfy-dir $COMFY_DIR`（安装脚本自动执行，幂等）。
 
 ---
 

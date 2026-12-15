@@ -38,8 +38,9 @@ try:
 except Exception:
     cm = None
 
-PACK_PATH = Path(r"E:\AI\pipelines\autovideo\tools\prompt_templates.json")
-FEEDBACK_PATH = Path(r"E:\AI\pipelines\autovideo\tools\prompt_feedback.jsonl")
+_TOOLS = Path(__file__).resolve().parent
+PACK_PATH = Path(os.environ.get("PROMPT_PACK") or (_TOOLS / "prompt_templates.json"))
+FEEDBACK_PATH = Path(os.environ.get("PROMPT_FEEDBACK") or (_TOOLS / "prompt_feedback.jsonl"))
 
 _cache = {"mtime": 0, "pack": None}
 

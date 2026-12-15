@@ -40,6 +40,8 @@ def probe_streams(path):
         num, den = s.get("r_frame_rate", "30/1").split("/")
         fps = float(num) / float(den or 1)
         nf = int(s["nb_frames"]) if s.get("nb_frames") not in (None, "N/A") else 0
+        if not nf and s.get("duration"):
+            nf = int(round(float(s["duration"]) * fps))
         return fps, nf, int(s.get("width", 0)), int(s.get("height", 0))
     except Exception:
         return 0.0, 0, 0, 0
@@ -147,7 +149,7 @@ def main():
     gap = cfg.get("gap_ms", 0)
     cues_p = cfg_path.parent / "out" / "cues.json"
     cues = json.loads(cues_p.read_text(encoding="utf-8-sig")) if cues_p.exists() else []
-    still_dir = Path(args.still_dir) if args.still_dir else (PUBLIC / "images" / f"jiuqu-tequ-{proj}")
+    still_dir = Path(args.still_dir) if args.still_dir else (cfg_path.parent / "stills")
 
     # 系列角色表
     series = {}
@@ -201,6 +203,8 @@ def main():
 
         # 2/4/5. 静帧性别 + 嘴部清晰度（仅人物正脸镜）
         still = still_dir / f"shot-{i:02d}.png"
+        if not still.exists():
+            still = still_dir / f"scene-{i:02d}.png"
         if still.exists() and cast:
             fi = face_info(still)
             if fi is None:

@@ -81,15 +81,14 @@ fi
 log "5/6 模型"
 if [ "$WITH_MODELS" -eq 1 ]; then
   "$PY" -m pip install -q modelscope || warn "modelscope 安装失败"
-  "$PY" "$DEPLOY_DIR/fetch_models.py" --group core --root "${AV_MODELS:-/models}" || warn "部分模型下载失败，见 deploy/models.manifest"
-  if [ "${LAT_RESOLUTION:-512}" = "512" ]; then
-    "$PY" "$DEPLOY_DIR/fetch_models.py" --group latentsync16 --root "${AV_MODELS:-/models}" || true
-  fi
+  # core + latentsync16 统一走 models.manifest（精确文件名/大小/sha256；Wan2.2）
+  JOBS="${JOBS:-4}" bash "$DEPLOY_DIR/fetch_models_ms.sh" || warn "部分模型下载失败，见 deploy/models.manifest"
+  # LLM 权重不在 manifest 里，仍按分组下载（可选）
   [ "$WITH_LLM" -eq 1 ] && { "$PY" "$DEPLOY_DIR/fetch_models.py" --group llm --root "${AV_MODELS:-/models}" || true; }
 else
   echo "跳过下载。稍后可执行："
-  echo "  $PY deploy/fetch_models.py --list"
-  echo "  $PY deploy/fetch_models.py --group core"
+  echo "  JOBS=4 bash deploy/fetch_models_ms.sh"
+  echo "  $PY deploy/fetch_models.py --group llm   # 可选：Qwen3-30B-AWQ"
 fi
 
 # ---------- 6. 自检 ----------

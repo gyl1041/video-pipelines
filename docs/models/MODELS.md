@@ -1,5 +1,7 @@
 # 模型总账（Model Registry）
 
+> 📘 **最新 DSW 部署模型清单（33 文件 / 76.6 GiB，含 Wan2.2 A14B、Illustrious-XL、GuoFeng LoRA、IP-Adapter Plus、ControlNet SDXL、BiRefNet_lite、Depth Anything V2、LatentSync 1.6 等）见 [`DSW/MODELS.md`](../../DSW/MODELS.md)**；机器可读真源 `deploy/models.manifest`。本页保留 P4 模型参数参考。
+
 > 所有流水线用到的模型、来源、参数，一处查全。改动必须同步本文件。
 > 工具：ComfyUI（出图/图生视频/超分/修脸）、SD WebUI（旧管线）、GPT-SoVITS / IndexTTS / Edge-TTS（配音）、Remotion（渲染）、MuseTalk（口型）。
 

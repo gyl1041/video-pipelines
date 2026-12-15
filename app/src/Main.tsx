@@ -69,11 +69,20 @@ export type MainProps = {
   showProgress?: boolean;
   /** 音频提前量（帧）。>0 时启用绝对音频轨 + 跨切点 */
   overlapFrames?: number;
+  /** 右下角镜号/进度条。短剧成片必须关闭（红果等平台短剧画面无任何 UI 叠层） */
+  hud?: boolean;
+  /** 换景白闪。短剧用硬切（红果漫剧全部硬切），不要白闪 */
+  flash?: boolean;
+  /** 左下角说话人角标。短剧成片关闭，只保留字幕 */
+  showSpeaker?: boolean;
 };
 
-const RenderScene: React.FC<{ scene: Scene; index: number; total: number }> = ({
-  scene,
-}) => {
+const RenderScene: React.FC<{
+  scene: Scene;
+  index: number;
+  total: number;
+  showSpeaker?: boolean;
+}> = ({ scene, index, total, showSpeaker }) => {
   switch (scene.type) {
     case "title":
       return <Title title={scene.title} subtitle={scene.subtitle} />;
@@ -147,6 +156,7 @@ const RenderScene: React.FC<{ scene: Scene; index: number; total: number }> = ({
           speaker={scene.speaker}
           camera={scene.camera}
           elements={scene.elements || []}
+          showSpeaker={showSpeaker}
         />
       );
     case "quad":
@@ -165,7 +175,13 @@ const WhiteFlash: React.FC<{ frames: number }> = ({ frames }) => {
   return <AbsoluteFill style={{ background: "#fff", opacity, pointerEvents: "none" }} />;
 };
 
-export const MainVideo: React.FC<MainProps> = ({ scenes, overlapFrames = 0 }) => {
+export const MainVideo: React.FC<MainProps> = ({
+  scenes,
+  overlapFrames = 0,
+  hud = true,
+  flash = true,
+  showSpeaker = true,
+}) => {
   // 画面轨道起点（帧）
   const starts: number[] = [];
   let cursor = 0;
@@ -183,7 +199,7 @@ export const MainVideo: React.FC<MainProps> = ({ scenes, overlapFrames = 0 }) =>
         {scenes.map((scene, i) => {
           // 相邻两镜 scene 不同 = 换景，才闪；同场景正反打保持硬切
           const needFlash =
-            i > 0 && !!scene.scene && scene.scene !== scenes[i - 1].scene;
+            flash && i > 0 && !!scene.scene && scene.scene !== scenes[i - 1].scene;
           return (
             <Series.Sequence
               key={i}
@@ -191,47 +207,51 @@ export const MainVideo: React.FC<MainProps> = ({ scenes, overlapFrames = 0 }) =>
               offset={0}
             >
               <AbsoluteFill>
-                <RenderScene scene={scene} index={i} total={scenes.length} />
+                <RenderScene scene={scene} index={i} total={scenes.length} showSpeaker={showSpeaker} />
                 {!crossCut && scene.audio ? (
                   <Audio src={staticFile(scene.audio)} startFrom={0} />
                 ) : null}
               </AbsoluteFill>
               {needFlash ? <WhiteFlash frames={FLASH_FRAMES} /> : null}
-              {/* 右下角进度提示 */}
-              <div
-                style={{
-                  position: "absolute",
-                  right: 60,
-                  bottom: 40,
-                  color: "#5B6B8C",
-                  fontFamily: "'Cascadia Code', monospace",
-                  fontSize: 20,
-                  letterSpacing: 2,
-                }}
-              >
-                {String(i + 1).padStart(2, "0")} / {String(scenes.length).padStart(2, "0")}
-              </div>
-              {/* 底部细进度条 */}
-              <div
-                style={{
-                  position: "absolute",
-                  left: 60,
-                  right: 60,
-                  bottom: 66,
-                  height: 3,
-                  background: "rgba(255,255,255,0.08)",
-                  borderRadius: 2,
-                }}
-              >
-                <div
-                  style={{
-                    width: `${((i + 1) / scenes.length) * 100}%`,
-                    height: "100%",
-                    background: "linear-gradient(90deg,#4F8CFF,#22D3A6)",
-                    borderRadius: 2,
-                  }}
-                />
-              </div>
+              {hud ? (
+                <>
+                  {/* 右下角进度提示 */}
+                  <div
+                    style={{
+                      position: "absolute",
+                      right: 60,
+                      bottom: 40,
+                      color: "#5B6B8C",
+                      fontFamily: "'Cascadia Code', monospace",
+                      fontSize: 20,
+                      letterSpacing: 2,
+                    }}
+                  >
+                    {String(i + 1).padStart(2, "0")} / {String(scenes.length).padStart(2, "0")}
+                  </div>
+                  {/* 底部细进度条 */}
+                  <div
+                    style={{
+                      position: "absolute",
+                      left: 60,
+                      right: 60,
+                      bottom: 66,
+                      height: 3,
+                      background: "rgba(255,255,255,0.08)",
+                      borderRadius: 2,
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: `${((i + 1) / scenes.length) * 100}%`,
+                        height: "100%",
+                        background: "linear-gradient(90deg,#4F8CFF,#22D3A6)",
+                        borderRadius: 2,
+                      }}
+                    />
+                  </div>
+                </>
+              ) : null}
             </Series.Sequence>
           );
         })}

@@ -1,5 +1,8 @@
 # AutoVideo 云上部署（短剧 / 白板 / 科普 / 小说推文）
 
+> 📘 **DSW 独立安装流程（推荐先看）**：[`DSW/README.md`](../DSW/README.md)（一键部署 / 环境 / 模型 / ComfyUI / `.env` / 验收 / 排错）。
+> 配套：[`DSW/MODELS.md`](../DSW/MODELS.md)（33 文件 76.6 GiB 模型总清单）· [`DSW/PIPELINE_AND_PARAMS.md`](../DSW/PIPELINE_AND_PARAMS.md)（P6 改造 + P5/cinema-v2 工具与全参数）。
+
 目标：把现在跑在 Windows 4060 8G 上的流水线，搬到云 GPU（24G 起），
 同时用 **LatentSync 1.6（512）** 根治嘴部模糊、用 **vLLM + Qwen3** 替代外部 API。
 

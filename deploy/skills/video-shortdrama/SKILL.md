@@ -5,7 +5,7 @@ description: 短剧/短视频流水线（P4 · 全动态 · 约1分钟 · 带情
 
 # 短剧短视频流水线（P4 · 全动态 · ~1 分钟）
 
-> 引擎：**每镜都是图生视频**（不是静图运镜）：ComfyUI 写实底模 Juggernaut-XL-v9 + IP-Adapter FaceID 出关键帧 → **Wan2.1 I2V-14B(plain fp8) + lightx2v 4步** 把每一镜转成动态片段 → 多角色配音（IndexTTS 带情绪 / Edge 旁白）→ **MuseTalk v15 重绘嘴型** → **Real-ESRGAN x4plus 重建到 1080p** → Remotion `ShotScene` 播 clip 拼接（换景闪白 + 声音跨切点）+ 烧字幕 → ffmpeg。
+> 引擎：**每镜都是图生视频**（不是静图运镜）：ComfyUI 写实底模 Juggernaut-XL-v9 + IP-Adapter FaceID 出关键帧 → **Wan2.2 TI2V-5B fp16 + Wan22-Turbo 4步**（1280×704 / 24fps）把每一镜转成动态片段 → 多角色配音（IndexTTS 带情绪 / Edge 旁白）→ **LatentSync 1.6（512）重绘嘴型** → **Real-ESRGAN x4plus 重建到 1080p** → Remotion `ShotScene` 播 clip 拼接（换景闪白 + 声音跨切点）+ 烧字幕 → ffmpeg。
 > 工程根：`E:\AutoVideo`；模型/下载/安装：`E:\AutoVideo\INSTALL.md`；方案：`PIPELINES.md`
 > Python：`D:\APP\python\python.exe`（本机 `py` 启动器跑带 shebang 的脚本会静默 exit 49，别用）
 
@@ -124,7 +124,7 @@ D:\APP\python\python.exe tools\adapt_check.py <ep01>\shots.json --strict
 | `speaker` | ✅ | 旁白 / 角色名（决定音色） |
 | `text` | ✅ | 台词，≤30 字，越短越紧凑 |
 | `visual` | ✅ | 英文静帧提示（主体+动作+景别+光），写实底模会补细腻词 |
-| `i2v_prompt` | ✅ | **中文运动描述（本流水线核心）**：谁/怎么动/镜头怎么动 |
+| `i2v_prompt` | ✅ | **中文运动描述（本流水线核心）**：谁/怎么动/情绪落到微表情。按 Seedance 短剧写法：一镜一个主动作 + 可画的微表情，≤80 字；不要写成连续剧式多段。运镜由 `camera_moves.py` 自动补，环境/光/服装/口型由 `seedance_prompt.py` 自动补 |
 | `on_screen` | 建议 | 这一镜画面是谁（旁白拍角色时填角色名，才锁脸/套外貌） |
 | `scene` | ✅ | 场景标签（对应 series.json 的 `locations` 键，如 `loc-rain-street`）；**同地点必须同 scene，保证背景一致**；**换 scene 的那一刀会自动闪白**（同 scene 的正反打保持硬切，别乱填） |
 | `cast` | 可选 | 这一镜出场角色列表；不写就取 `on_screen`/`speaker`。**决定哪些 `wardrobe` 被拼进 prompt** |
@@ -132,6 +132,36 @@ D:\APP\python\python.exe tools\adapt_check.py <ep01>\shots.json --strict
 | `camera` | 可选 | 兜底运镜（有 clip 时以 i2v 为准） |
 
 **分镜表先列给用户确认**（镜数/预计时长/每镜一句话）。
+
+## 步骤 1.5 · 提示词体检（Seedance 短剧写法）
+
+写完 shots.json 先跑体检，再进 TTS/出图：
+
+```bash
+python tools/seedance_prompt.py --check <ep01>/shots.json
+```
+
+它按 Seedance 2.0 短剧样例的五条规则检查并拼出最终 i2v 提示词：
+
+1. **顺序**：风格 → 景别 → 人物/服装 → 动作 → 环境/光 → 运镜 → 口型 → 画质锚点；
+2. **一致性**：`人物面部、发型和服装与首帧完全一致`，服装取 `series.json` 的 `wardrobe`（具体单品）；
+   双人镜分别写两人服装；
+3. **口型**：有台词的镜头自动加 `开口说“台词”，口型自然，表情随台词变化`；
+4. **可画**：情绪必须落到微表情/动作，禁止「氛围感、高级感」这类抽象词；
+5. **文字道具**：文件/档案/招牌要读内容时，写「只需看清大字/印章，不要密集小字」。
+
+体检会报：台词 >30 字、缺 `i2v_prompt`、没有动作动词、缺 `scene`/`locations`、i2v_prompt >80 字、
+文字道具没写「不要密集小字」。这些 warning 不阻塞，但**建议在批量 TTS 前改掉**。
+`i2v_gen.py` 默认已接入这套提示词（`--prompt-style plain` 可退回旧拼法）。
+
+没填 `cast` 但动作里明明有人的镜头，可先 dry-run 再补：
+
+```bash
+python tools/seedance_prompt.py --infer-cast <ep01>/shots.json          # 只看会补哪几镜
+python tools/seedance_prompt.py --infer-cast <ep01>/shots.json --apply  # 只补缺失的 cast/on_screen
+```
+
+它只看 `i2v_prompt`/`visual`，不拿旁白里的名字硬套（否则袋子特写会被当成人像）。
 
 ## 步骤 2 · 角色 + 音色（带语气是重点；多角色必须用户确认分配表）
 
@@ -162,7 +192,13 @@ D:\APP\python\python.exe E:\AutoVideo\tools\sd_charref.py E:\AutoVideo\projects\
 ```powershell
 D:\APP\python\python.exe E:\AutoVideo\tools\short_drama.py E:\AutoVideo\projects\shortdrama\<名>\ep01\shots.json
 ```
-内部依次：`tts_multi`（多角色配音→video.json，并回填 i2v_prompt/style/negative/wardrobe）→ `sd_gen --engine sdxl`（每镜关键帧，静帧阶段自动关 aimdo）→ `i2v_gen --all`（**所有镜头**转动态，自动开 aimdo）→ `lipsync`（MuseTalk 重绘嘴型，先杀 ComfyUI 腾显存）→ `face_gfpgan`（GFPGANv1.4 整帧重建，根治 256 嘴糊；`--face-engine sdxl` 回退 FaceDetailer）→ `upscale`（Real-ESRGAN 重建 1080p）→ `make_video --no-tts --align` → `qc`。
+内部依次：`tts_multi`（多角色配音→video.json，并回填 i2v_prompt/style/negative/wardrobe）→ `sd_gen --engine sdxl`（每镜关键帧，静帧阶段自动关 aimdo）→ `i2v_gen --all`（**所有镜头**转动态，自动开 aimdo）→ `lipsync`（LatentSync 重绘嘴型，先杀 ComfyUI 腾显存）→ `face_gfpgan`（GFPGANv1.4 整帧重建，根治嘴糊）→ **默认跳过 upscale，直接渲染 720p 预览** → `make_video --no-tts --align` → `qc`。
+
+**画质模式（2026-12 起）**
+- 默认 `--preview`：跳过超分，Remotion 按 `--scale 0.666667` 出 1280×720。63 秒整集约 **1 小时**。
+- `--final`：RealESRGAN 超分到 1920×1080 再渲染，交付用；19 镜约 +1 小时（torch 整帧引擎）。
+- 超分默认走 `--engine torch`：直接加载权重整帧 FP16 推理 + GPU area 缩放，A10 实测 **2.0~2.6 秒/帧**（旧 ComfyUI tile 约 5.2 秒/帧）。`--batch 1` 最快也最省显存（约 8 GB），调大 batch 不提速。想走 ComfyUI 用 `--engine esrgan`。
+- 只重渲染：`--stage render --preview` 或 `--stage render --final`。
 
 分阶段/局部重跑：
 ```powershell
@@ -217,13 +253,14 @@ E:\sd-webui-aki-v4.10\python\python.exe E:\AutoVideo\tools\face_gfpgan.py <video
 
 **② upscale 阶段：把重建后的整帧放大到 1080p。**
 ```powershell
-D:\APP\python\python.exe E:\AutoVideo\tools\upscale.py E:\AutoVideo\projects\shortdrama\<名>\ep01\video.json --only 3,5
+python tools/upscale.py projects/shortdrama/<名>/ep01/video.json --only 3,5
 ```
 
-- 模型：`RealESRGAN_x4plus.pth`（走 ComfyUI 的 `UpscaleModelLoader`，不用另外装 torch 环境）。本机已在 `E:\sd-webui-aki-v4.10\models\RealESRGAN`，通过 `E:\ComfyUI\ComfyUI\extra_model_paths.yaml` 共享给 ComfyUI，**无需下载**。
-- 流程：抽帧 → `ImageUpscaleWithModel` → `ImageScale(lanczos, 1920×1080)` → 回编码 `libx264 -crf 16`，原地覆盖 `clip`。
-- 跑完写 `upscaled: true` + `upscaleModel`；已跳过超分的镜头不会再跑（要重跑加 `--force`）。
-- 耗时：约 **3.6 秒/帧**（8G 卡实测），一个 3.5 秒镜头 ≈ 104 帧 ≈ **6 分钟**。比 i2v 便宜但仍不可忽略——超分阶段常比整个 lipsync 还长。
+- 默认引擎 `torch`：本机直接加载 `RealESRGAN_x4plus.pth`，整帧 FP16 推理，再用 GPU `area` 缩到 1920×1080；不经过 ComfyUI，也不占用 tile 推理的额外开销。torch/basicsr 不可用时自动回退 `esrgan`（ComfyUI）。
+- 备选 `--engine ffmpeg`：lanczos + 轻锐化，秒级但细节软，只适合赶时间的预览。
+- 流程：抽帧 → 整帧超分 → GPU 降到目标尺寸 → PNG 序列回编码 `libx264 -crf 16`，原地覆盖 `clip`。
+- 跑完写 `upscaled: true` + `upscaleModel`；已超分的镜头不会再跑（要重跑加 `--force`）。
+- 耗时：Wan2.2 源 1280×704，A10 实测 **2.0~2.6 秒/帧**，100 帧镜头 ≈ 4~5 分钟；19 镜约 1 小时。默认 `--batch 1` 即可，调大 batch 不提速且更吃显存（batch 4 峰值约 20 GB）。
 
 > 别指望超分救回错误的结构（手指、歪脸）——它只恢复细节和锐度。手部崩了的镜头还是得重出。
 
@@ -272,9 +309,15 @@ E:\AutoVideo\projects\shortdrama\<名>\ep01\out\final.mp4  （约 1 分钟 / 13 
 
 ## 资源纪律（8G 强制）
 
-`配置 → 配音(TTS) → 关键帧(SDXL) → 图生视频(Wan) → 口型(MuseTalk) → 超分(ESRGAN+ComfyUI) → 渲染`，严格串行。
+`配置 → 配音(TTS) → 关键帧(SDXL) → 图生视频(Wan) → 口型(MuseTalk) → 超分(RealESRGAN) → 渲染`，严格串行。
+
+单张 GPU 上这个顺序是**依赖关系**决定的（后一步要吃前一步的产物），GPU 阶段 CPU 占用低是正常的，不是没利用好机器；实测超分时 GPU 100%、CPU 15%、显存 4.5/23G。真正能重叠的只有「本集的渲染/字幕/sfx/QC」（CPU）和「下一集的 i2v/lipsync」（GPU），即跨集流水；单集内强行并行只会抢显存。
 
 每步结束 `tools\cleanup.py`；异常中断先清理 ComfyUI / MuseTalk / TTS 进程再重试。
+
+**Linux 部署注意**
+- Remotion 自带 chrome-headless-shell 需要 NSS 库；若报 `libnspr4.so` 缺失，运行时加 `LD_LIBRARY_PATH=/etc/dsw/runtime/dynamic_libs/lib`（本机库已就位）。
+- `make_video.py` / `tts_block.py` 不再强依赖 `USERPROFILE`；ASR 环境用 `ASR_PY=/path/to/python` 指定。
 
 耗时估算（RTX 4060 8G 实测）：i2v ≈ 3.1~3.3 分钟/镜（13 镜约 45 分钟）；MuseTalk ≈ 55 秒/镜（5 镜约 5 分钟）；超分 ≈ 3.6 秒/帧，3.5 秒镜头 ≈ 6 分钟/镜（13 镜约 70 分钟）。**务必先 6 镜样片再整片。**
 
@@ -331,10 +374,11 @@ python tools\prompt_builder.py --learn
 
 **新的默认阶段顺序**（`short_drama.py --stage all` 已内置）：
 ```
-tts → stills → facestill → i2v → lipsync → upscale → render → qc
+预览：tts → stills → facestill → i2v → lipsync → face → render(720p) → sfx → qc
+成片：同上，但在 face 后加 upscale(1080p)，render 按 1:1 输出
 ```
 - 逐帧修脸仅在特写仍糊时用：`--per-frame-face`（当次 +30min/镜）
-- 超分赶时间用 `--fast`（`RealESRGAN_x4plus_anime_6B`，快约 3 倍）
+- 超分默认 torch 整帧引擎，`--batch` 保持 1；`--fast-upscale` 需要本机已装 `RealESRGAN_x4plus_anime_6B.pth`（当前只有 x2/x4plus）
 
 **单镜耗时（实测）**
 | 阶段 | 分钟 |
@@ -365,11 +409,10 @@ python tools\upscale.py     <video.json> --only 2,4,6 --force --fast
      英文临时目录（`E:\AI\scratch\mtwork\lipsync_02` 或系统 temp），跑完再拷回。
    - 修后：3/3 成功，43 秒/镜。
 
-2) **超分不用逐帧 ERSGAN 了（太慢）**
-   - 逐帧 x4 模型再缩回：**7 秒/帧 → 15 分钟/镜**（anime_6B 也一样，瓶颈是像素量不是参数量）。
-   - 新默认：`upscale.py --engine ffmpeg`，lanczos 2.25x + `unsharp=5:5:0.3:3:3:0.0`，**1 秒/镜**。
-   - 锐化强度实测：0.8 明显"砂纸脸/AI 塑料感"，**0.3 才接近真实摄影机**（视觉复检通过）。
-   - 需要极致细节时仍可 `--engine esrgan`（15 分钟/镜）。
+2) **超分引擎演进（历史记录，2026-12-14 已被 torch 引擎取代）**
+   - 早期逐帧 ERSGAN：7 秒/帧 → 15 分钟/镜；后来用 ffmpeg lanczos 兜底（1 秒/镜，但细节软）。
+   - 现在默认 `upscale.py --engine torch`：整帧 FP16 推理，**2.0~2.6 秒/帧**，质量等同 RealESRGAN 原版（无 tile 拼接感）。
+   - `--engine ffmpeg` 仅保留给“先出一个能看的预览”；`--engine esrgan` 保留兼容旧环境。
 
 **单镜耗时（实测，4 秒镜头）**
 | 阶段 | 分钟 |

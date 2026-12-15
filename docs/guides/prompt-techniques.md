@@ -1,6 +1,6 @@
 # 提示词技巧速查（图片 / 视频 / 本机适配）
 
-> 面向本机：图片 = ComfyUI + Juggernaut XL v9（SDXL）；视频 = Wan2.1 I2V-14B 480P + lightx2v 4 步。
+> 面向本机：图片 = ComfyUI + Juggernaut XL v9（SDXL）；视频 = Wan2.2 TI2V-5B 720p + Wan22-Turbo 4 步。
 > 自动生成工具见 [提示词生成器.md](prompt-builder.md)。
 > 运镜细节见 [AI运镜与一致性指南.md](camera-and-consistency.md)；片级设定见 [分镜脚本规范-Bible.md](storyboard-bible.md)。
 
@@ -203,3 +203,74 @@ Slow push-in, woman standing in rain, water dripping from her hair, she slowly l
 ---
 
 *2026-12-11 整理。原始素材：可灵短剧提示词方法论（人物/场景/情绪/镜头/工具差异），已按本机 SDXL + Wan2.1 改写。*
+
+---
+
+## 八、Seedance 2.0 短剧提示词法（2026-12 更新）
+
+> 参考：[ZeroLu/awesome-seedance](https://github.com/ZeroLu/awesome-seedance) 的「短剧与网剧」样例。
+> Seedance 2.0 的原生格式（时间码、多段、`【风格】/【人物】`）Wan 不吃，但它的**内容组织**可以直接迁移。
+> 已落地为 `tools/seedance_prompt.py`，`i2v_gen.py` 默认走这套（`--prompt-style plain` 可退回旧拼法）。
+
+### 8.1 四条可迁移的写法
+
+1. **信息顺序**：风格质感 → 景别 → 人物（外貌/服装）→ 动作 → 环境/光/色调 → 运镜 → 口型 → 画质锚点。
+2. **一致性写死**：`人物面部、发型和服装与首帧完全一致`，服装用具体单品（颜色+材质+位置），不写「警服」。
+3. **台词短、口型对得上**：台词 ≤30 字；有台词的镜头写 `开口说“台词”，口型自然，表情随台词变化`。
+4. **情绪落到可画的微表情**：不写「很悲伤」，写「眼眶发红、嘴唇发颤、下颌绷紧」；一镜只推一个主动作。
+5. **文字道具只露大字**：文件/档案/招牌要让观众读到内容时，写「只需看清大字/印章，不要密集小字」；Wan 画小字会糊成乱码，字幕交给后期。
+
+### 8.2 本机模板（由 `seedance_prompt.compose()` 自动生成）
+
+```
+电影级写实短剧质感，真实皮肤纹理，自然光影，{景别}，
+{主体动作}，{微表情}，环境：{locations.env}，{locations.light}，
+{运镜句}，人物面部、发型和服装与首帧完全一致（服装：{wardrobe}），
+{speaker}开口说“{台词}”，口型自然，表情随台词变化，
+电影级画质，超写实细节，清晰锐利，光影层次分明，画面平稳不抖动
+```
+
+镜头**没有**人物时，一致性句自动换成 `环境与首帧保持一致，画面稳定不闪烁`。
+双人镜会分别写服装：`（秦禹：…；小庄：…）`，避免「（服装：A）」被理解成两个人都穿 A。
+
+人物识别顺序：`cast` → `on_screen`/`speaker` → 从 `i2v_prompt`/`visual` 里匹配 `series.characters` 的名字。
+**只看动作/画面，不看旁白**——旁白说「秦禹掏出一个小袋子」，画面可能只是袋子的特写，不应因此挂人物约束。
+缺 cast 但画面里确实有人的镜头，可自动补：
+
+```bash
+python tools/seedance_prompt.py --infer-cast <epXX>/shots.json          # dry-run
+python tools/seedance_prompt.py --infer-cast <epXX>/shots.json --apply  # 只补缺失字段
+```
+
+### 8.3 改造前后（ep01 第 3 镜）
+
+```
+改造前（只有主体动作 + 运镜 + 锚点）：
+女人伸手轻轻拉住秦禹的衣袖，回头看了一眼身后的旧门市房，嘴唇发颤，
+镜头沿弧形轨道缓慢环绕推进……，电影级画质……
+
+改造后（Seedance 式）：
+电影级写实短剧质感，真实皮肤纹理，自然光影，中近景，
+女人伸手轻轻拉住秦禹的衣袖，回头看了一眼身后的旧门市房，嘴唇发颤，
+环境：ruined shantytown street in a post-apocalyptic wasteland，dim cold overcast daylight，
+镜头沿弧形轨道缓慢环绕推进，始终锁定主体，运动柔缓有呼吸感，
+人物面部、发型和服装与首帧完全一致（服装：a faded pale floral cotton dress under a worn dark coat），
+女人开口说“小哥，三十块。”，口型自然，表情随台词变化，
+电影级画质，超写实细节，清晰锐利，光影层次分明，画面平稳不抖动
+```
+
+### 8.4 用法
+
+```bash
+# 体检一集：打印每镜最终提示词 + 缺项（台词过长/缺动作/缺 scene/抽象词）
+python tools/seedance_prompt.py --check <ep01>/video.json
+
+# 单句试写
+python tools/seedance_prompt.py --text "女人拉住衣袖，回头看了一眼" --move arc_push
+
+# 出片时默认已启用；想退回旧行为
+python tools/i2v_gen.py <video.json> --prompt-style plain
+```
+
+**注意**：这套改的是**下一次 i2v 生成**的提示词。已经出好的片段不会因为改提示词而自动变好；
+要看到效果需要 `--force` 重出对应镜头（每镜约 2–3 分钟）。

@@ -54,7 +54,7 @@ def _m(key, cn, use, move, wan="A", anchor=None, note=""):
 # ── 一、基础核心：推拉摇移（最容易写糊，核心是写清起止、写明速度）────────────
 MOVES = [
     _m("push_in_slow", "缓慢推镜", "情绪递进、对话前铺垫、高潮蓄力",
-       "镜头缓慢匀��向前推进，从全景推到人物近景，速度平缓不变"),
+       "镜头缓慢匀速向前推进，从全景推到人物近景，速度平缓不变"),
     _m("push_in_accel", "加速推镜", "由缓到快，视线突然被钉住",
        "镜头先缓慢推进，随后逐渐加速推向人物面部，节奏由缓转急"),
     _m("push_in_quick", "冲击推镜", "质问、压迫、猛的一下",
@@ -169,6 +169,8 @@ CAMERA_MAP = {
 # 旧视频 prompt 里常混着「镜头极缓推近」这类运镜句，而且不一定在末尾。
 # 运镜句统一由本模块给，主体动作句里必须清掉，否则两句话会互相打架。
 _CAM_PART = re.compile(r"镜头|机位|推近|后拉|横移|横摇|摇起|俯拍|仰拍")
+# 「背对镜头/面对镜头/看向镜头」是人物动作，不是运镜指令，不能整句误删
+_SUBJ_LENS = re.compile(r"(?:背对|面对|正对|对着|看向|望向|直视|望着|冲着|转向|朝向|盯着|抬头看|低头看)镜头")
 _TAIL_PUNCT = "，,、。.；; 　"
 
 
@@ -216,7 +218,14 @@ def plan(shots, respect_explicit=True):
 def strip_camera_clause(text):
     """把主体动作句里的运镜描述拆掉，只留「他做了什么」。"""
     parts = re.split(r"[，,]", text or "")
-    keep = [p for p in parts if p.strip() and not _CAM_PART.search(p)]
+    keep = []
+    for p in parts:
+        if not p.strip():
+            continue
+        probe = _SUBJ_LENS.sub("", p)
+        if _CAM_PART.search(probe):
+            continue
+        keep.append(p)
     return "，".join(keep).strip(_TAIL_PUNCT)
 
 
@@ -252,9 +261,14 @@ def _emo(sc):
     return {k: float(v) for k, v in e.items() if isinstance(v, (int, float))}
 
 
+def _line(sc):
+    """台词字段在不同阶段叫法不同：shots.json 用 text，video.json 用 narration。"""
+    return (sc.get("text") or sc.get("narration") or sc.get("line") or "").strip()
+
+
 def _tension(sc):
     """这一句台词的张力（0~1）：情绪标签 × 文字信号。"""
-    text = (sc.get("text") or "")
+    text = _line(sc)
     emo = _emo(sc)
     t = sum(v for k, v in emo.items() if k in HOT_EMO)
     if any(q in text for q in _QUEST):
@@ -275,7 +289,7 @@ def suggest(sc, idx=1, total=1, prev=None, seen_chars=None, prev_moves=()):
     seen_chars = seen_chars or set()
     prev_moves = list(prev_moves)
     who = sc.get("on_screen") or ""
-    text = (sc.get("text") or "").strip()
+    text = _line(sc)
     visual = (sc.get("visual") or "").lower()
     emo = _emo(sc)
     hot = _tension(sc)

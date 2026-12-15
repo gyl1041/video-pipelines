@@ -25,11 +25,19 @@ import wave
 from pathlib import Path
 
 ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
+# whiteboard 模块在 import 时读取 FFMPEG/FFPROBE（默认是 Windows 路径）；Linux 容器里给系统 ffmpeg 兜底
+for _k, _bin in (("FFMPEG", "ffmpeg"), ("FFPROBE", "ffprobe")):
+    if not os.environ.get(_k) or not Path(os.environ[_k]).exists():
+        _p = shutil.which(_bin)
+        if _p:
+            os.environ[_k] = _p
 sys.path.insert(0, os.environ.get("WHITEBOARD_ROOT", "/opt/whiteboard"))
 sys.stdout.reconfigure(encoding="utf-8")
 import make_whiteboard as wb  # noqa: E402
 
 GAP_MS = 260
+# 镜内节奏：shots.json 的 pace 控制语速，避免所有台词一个调
+PACE_SPEED = {"slow": 0.90, "normal": 1.0, "fast": 1.08}
 
 # IndexTTS 情绪向量 8 维顺序（见 indextts/infer_v2_5.py normalize_emo_vec）
 EMO_DIMS = ("happy", "angry", "sad", "afraid", "disgusted", "melancholic", "surprised", "calm")
@@ -67,6 +75,46 @@ def emo_vector_of(spec):
     return vec if any(vec) else None
 
 
+def _wav_dur_ms(path):
+    with wave.open(str(path)) as w:
+        return int(round(w.getnframes() / w.getframerate() * 1000))
+
+
+def _write_silence(path, dur_ms, rate=24000):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    n = max(1, int(round(rate * dur_ms / 1000.0)))
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"\x00\x00" * n)
+
+
+def _pad_wav(path, dur_ms):
+    """对白镜若写了 duration_s（表演留白/反应停顿），不足时补静音到该长度。"""
+    with wave.open(str(path), "rb") as w:
+        params = w.getparams()
+        frames = w.readframes(w.getnframes())
+    cur = int(round(params.nframes / params.framerate * 1000))
+    if cur >= dur_ms:
+        return cur
+    rate = params.framerate
+    add = int(round((dur_ms - cur) / 1000.0 * rate))
+    with wave.open(str(path), "wb") as w:
+        w.setparams(params)
+        w.writeframes(frames + b"\x00" * (add * params.nchannels * params.sampwidth))
+    return _wav_dur_ms(path)
+
+
+def _shot_dur_ms(s):
+    """电影化分镜可写 duration_s / duration_ms 作为该镜最短时长（默认为 None）。"""
+    if s.get("duration_ms") is not None:
+        return int(s["duration_ms"])
+    if s.get("duration_s") is not None:
+        return int(round(float(s["duration_s"]) * 1000))
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("shots")
@@ -82,23 +130,29 @@ def main():
     chars = series.get("characters", {})
     speed = series.get("voice_params", {}).get("speed", 1.0)
 
-    shots = data["shots"]
-    # 音色映射
+    shots = data.get("shots") or data.get("scenes") or []
+    is_cinema = str(data.get("format") or "").startswith("cinema")
+    # 音色映射（cinema-v2 允许「无台词的动作镜/反应镜」：text 为空，按 duration_s 配静音）
     for s in shots:
-        sp = s.get("speaker", "旁白")
+        s["text"] = str(s.get("text") or "").strip()
+        s["_silent"] = not bool(s["text"]) or str(s.get("speaker") or "") in ("", "无", "-")
+        sp = s.get("speaker") or ""
         ch = chars.get(sp, {})
         s["_voice"] = ch.get("voice", narrator)
-        s["_speed"] = ch.get("speed", speed)
+        s["_speed"] = float(ch.get("speed", speed)) * PACE_SPEED.get(s.get("pace"), 1.0)
+        s["_pitch"] = ch.get("pitch", "+0Hz")
         # 角色默认情绪；单镜 emo 可覆盖（不写就一直沿用参考音频情绪 → 全片一个调）
         s["_emo_default"] = ch.get("emo", series.get("voice_params", {}).get("emo"))
         s["_emo_alpha"] = ch.get("emo_alpha", series.get("voice_params", {}).get("emo_alpha"))
-        if not s.get("text"):
-            raise SystemExit(f"[err] shot 缺 text: {s}")
+        if not s["_silent"] and sp not in ("旁白", "narrator", "narration") and chars and sp not in chars:
+            print(f"[tts] 警告：speaker={sp} 不在 series.characters，将用旁白音色")
+        if s["_silent"] and _shot_dur_ms(s) is None:
+            raise SystemExit(f"[err] 无台词镜头缺 duration_s/duration_ms: {s.get('id') or s.get('text')}")
 
     out_audio = ep_dir / "out" / "audio"
     out_audio.mkdir(parents=True, exist_ok=True)
 
-    engines = {str(s["_voice"]).split(":")[0] if ":" in str(s["_voice"]) else wb.load_voice(s["_voice"]).get("engine", "gsv") for s in shots}
+    engines = {str(s["_voice"]).split(":")[0] if ":" in str(s["_voice"]) else wb.load_voice(s["_voice"]).get("engine", "gsv") for s in shots if not s["_silent"]}
     pid_i = started_i = None
     pid_g = started_g = None
     if "indextts" in engines:
@@ -110,8 +164,17 @@ def main():
         # 按音色分组，减少换模型
         groups = {}
         for i, s in enumerate(shots):
+            if s["_silent"]:
+                continue
             groups.setdefault(s["_voice"], []).append(i)
         durs = {}
+        for i, s in enumerate(shots):
+            if s["_silent"]:
+                p0 = out_audio / f"cue-{i+1:02d}.wav"
+                d0 = _shot_dur_ms(s) or 1500
+                _write_silence(p0, d0)
+                durs[i] = d0
+                print(f"[tts] {i+1:02d} {d0}ms (无台词静音 {s.get('kind') or 'action'})")
         for voice, idxs in groups.items():
             cfg = wb.load_voice(voice)
             if cfg.get("engine") not in ("edge", "indextts"):
@@ -121,7 +184,7 @@ def main():
             for i in idxs:
                 txt = shots[i]["text"]
                 # 情绪：单镜 emo > 角色 emo > 不控（沿用参考音频）
-                lcfg = cfg
+                lcfg = dict(cfg, pitch=shots[i].get("_pitch", "+0Hz")) if cfg.get("engine") == "edge" else cfg
                 vec = emo_vector_of(shots[i].get("emo") or shots[i].get("_emo_default"))
                 if vec is not None:
                     lcfg = dict(cfg, emo_vector=vec)
@@ -146,6 +209,9 @@ def main():
                         wb.http_json(wb.TTS_HOST + "/set_model",
                                      {"gpt_model_path": cfg["gpt"], "sovits_model_path": cfg["sovits"]})
                 durs[i] = best or d
+                want = _shot_dur_ms(shots[i])
+                if want and durs[i] < want:
+                    durs[i] = _pad_wav(out_audio / f"cue-{i+1:02d}.wav", want)
                 print(f"[tts] {i+1:02d} {durs[i]}ms {shots[i]['_voice']} {shots[i]['text'][:16]}")
     finally:
         if started_i and not args.keep_tts and pid_i:
@@ -159,31 +225,60 @@ def main():
     proj = ep_dir.parent.name
     for i, s in enumerate(shots):
         cues.append({"i": i + 1, "text": s["text"], "start": t, "end": t + durs[i], "dur": durs[i],
-                     "speaker": s.get("speaker", "旁白")})
+                     "speaker": s.get("speaker", ""), "silent": bool(s["_silent"]),
+                     "kind": s.get("kind") or ("dialogue" if s["text"] else "action")})
         t += durs[i] + args.gap
-        scenes.append({
+        scene = {k: v for k, v in s.items() if not k.startswith("_")}
+        scene.update({
             "type": "shot",
             "narration": s["text"],
-            "src": s.get("src") or f"images/{proj}-ep{data.get('episode',1):02d}/shot-{i+1:02d}.png",
+            "src": s.get("src") or f"images/{proj}/scene-{i+1:02d}.png",
             "visual": s.get("visual", ""),
-            "speaker": s.get("speaker", "旁白"),
+            "speaker": s.get("speaker", ""),
             "camera": s.get("camera", "zoomIn"),
             "elements": s.get("elements", []),
             "seed": chars.get(s.get("speaker", ""), {}).get("seed"),
             "lora": chars.get(s.get("speaker", ""), {}).get("lora"),
+            "silent": bool(s["_silent"]),
         })
+        scenes.append(scene)
 
     (ep_dir / "out").mkdir(exist_ok=True)
     (ep_dir / "out" / "cues.json").write_text(json.dumps(cues, ensure_ascii=False, indent=1), encoding="utf-8")
+    shortdrama = series.get("kind") == "shortdrama"
+    sub_cfg = series.get("subtitle") or {}
+    sub = {
+        "font_size": int(sub_cfg.get("font_size", 40 if shortdrama else 18)),
+        "margin_v": int(sub_cfg.get("margin_v", 76 if shortdrama else 42)),
+        # 成片字幕：白字黑描边、无底框（红果/抖音短剧样式）
+        "box": bool(sub_cfg.get("box", False)),
+        "outline": int(sub_cfg.get("outline", 3)),
+        "max_chars": int(sub_cfg.get("max_chars", 16)),
+    }
+    if sub_cfg.get("font"):
+        sub["font"] = sub_cfg["font"]
     video = {
         "title": series.get("series", proj),
         "pipeline": "novel",
         "voice": narrator,
-        "fps": 30,
-        "gap_ms": args.gap,
-        "subtitle": {"font_size": 18, "margin_v": 42, "box": True},
+        "fps": int(series.get("fps", 30)),
+        "gap_ms": int(series.get("gap_ms", args.gap)),
+        # 短剧跨切点：音频提前 overlap_ms 进下一镜，句间不留静音空档。
+        # 必须写进 video.json，否则 make_video 走旧的 gap_ms 留白模式。
+        "overlap_ms": int(series.get("overlap_ms", 150)) if series.get("overlap_ms") is not None
+        else (150 if shortdrama else None),
+        # 短剧成片不叠镜号/进度条/说话人角标/换景白闪（参考红果漫剧：纯画面 + 硬切 + 字幕）
+        "hud": bool(series.get("hud", not shortdrama)),
+        "flash": bool(series.get("flash", not shortdrama)),
+        "show_speaker": bool(series.get("show_speaker", not shortdrama)),
+        "subtitle": sub,
         "scenes": scenes,
     }
+    if is_cinema:
+        video["format"] = data.get("format")
+        for k in ("logline", "screenplay"):
+            if data.get(k):
+                video[k] = data[k]
     (ep_dir / "video.json").write_text(json.dumps(video, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[ok] {ep_dir/'video.json'}  {len(shots)} 幕  {t/1000:.1f}s")
 

@@ -1,5 +1,9 @@
 # 环境部署清单（逐项打勾，DSW / A10 24G）
 
+> 📘 **最新完整流程与 33 模型清单见 [`DSW/README.md`](../DSW/README.md) / [`DSW/MODELS.md`](../DSW/MODELS.md) / [`DSW/PIPELINE_AND_PARAMS.md`](../DSW/PIPELINE_AND_PARAMS.md)**。
+> 一键：`bash deploy/install_cloud_all.sh`；验收首选 `source .env && /mnt/workspace/venvs/av/bin/python deploy/check_env.py`。
+> 下方旧模型与 LatentSync 权重名（1.6 现为 `latentsync_unet.pt`，非 `_1.6.pt`）已过时，以 `deploy/models.manifest` 为准。
+
 > 用法：从上往下，每项执行「验证」命令，符合「通过标准」就打勾；不符合看「修复」。
 > 一条命令：`bash deploy/install_dsw.sh` 会把 1–9 全做掉，这份清单用来**验收**。
 

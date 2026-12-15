@@ -48,7 +48,7 @@ sfx.json 结构
 ----
 - gain_db 相对人声轨（人声不动）；一般 ambience -22~-28，事件 -8~-16，BGM -24~-30。
 - events.start 单位秒；type 也可直接写 "file": "<相对项目/绝对路径>"。
-- 最终音轨 loudnorm 到 -16 LUFS，峰值 -1.5 dBTP，成片响度统一。
+- 最终音轨 loudnorm 到 -14 LUFS，峰值 -1.5 dBTP，成片响度统一（短剧平台基线）。
 """
 import argparse
 import json
@@ -90,9 +90,10 @@ KW = {
     "wind":      ["风", "wind", "gale", "寒风", "狂风", "snow", "雪原", "飞雪"],
     "city":      ["城市", "city", "street", "街", "neon", "霓虹", "车流", "traffic", "都市", "downtown"],
     "room":      ["室内", "room", "office", "办公", "indoor", "客厅", "房间"],
-    "footsteps": ["脚步", "脚步声", "走进", "走来", "跑", "冲向", "footstep", "walk", "run "],
+    "footsteps": ["脚步", "脚步声", "走进", "走来", "跑", "冲向", "footstep", "footsteps"],
     "gunshot":   ["枪声", "枪响", "开枪", "开火", "射击", "gunshot", "fires a gun", "fire a gun"],
-    "door":      ["推门", "开门", "关门", "敲门", "门被", "door"],
+    # 只认明确动作；裸英文 "door" 会让每条 visual 里的 doorway/door 都配一次开关门
+    "door":      ["推门", "开门", "关门", "敲门", "门被", "踹门", "砸门", "door slams", "door opens"],
     "whoosh":    ["转身", "挥", "闪避", "躲", "冲刺", "掠过", "拔刀", "whoosh"],
     "heartbeat": ["心跳", "heartbeat", "紧张", "panic"],
 }
@@ -321,6 +322,8 @@ def ffmpeg() -> str:
 def probe_duration(video: Path) -> float:
     ff = ffmpeg()
     fp = str(Path(ff).with_name("ffprobe.exe"))
+    if not Path(fp).exists():
+        fp = "ffprobe"
     out = subprocess.run([fp, "-v", "error", "-show_entries", "format=duration",
                           "-of", "default=nw=1:nk=1", str(video)],
                          capture_output=True, text=True)
@@ -381,10 +384,26 @@ def mix_file(target, plan=None, out_path=None, in_place=False, assets: Path = AS
     filters = []
     mix_labels = ["[0:a]"]  # 人声
     idx = 1
+    # 各支路采样率/声道/采样格式可能不同（AAC fltp vs WAV s16、单声道 vs 立体声），
+    # sidechaincompress 和 amix 都要求一致，统一成 48k/stereo/fltp。
+    afmt = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
 
-    # 人声轨拆一条给 BGM 做侧链
-    if bgm:
-        filters.append("[0:a]asplit=2[voice][sc]")
+    # 人声轨拆侧链：环境床与 BGM 都随人声闪避，句间才干净
+    amb_duck = [bool(a.get("duck", True)) for a in amb]
+    bgm_duck = bool(bgm and bgm.get("duck", True))
+    n_sc = sum(1 for d in amb_duck if d) + (1 if bgm_duck else 0)
+    sc_i = 0
+    if n_sc:
+        filters.append("[0:a]asplit=2[voice0][scraw]")
+        filters.append(f"[voice0]{afmt}[voice]")
+        if n_sc == 1:
+            filters.append(f"[scraw]{afmt}[vsc0]")
+        else:
+            filters.append(f"[scraw]{afmt},asplit={n_sc}" +
+                           "".join(f"[vsc{j}]" for j in range(n_sc)))
+        mix_labels = ["[voice]"]
+    else:
+        filters.append(f"[0:a]{afmt}[voice]")
         mix_labels = ["[voice]"]
 
     for i, a in enumerate(amb):
@@ -392,10 +411,19 @@ def mix_file(target, plan=None, out_path=None, in_place=False, assets: Path = AS
         inputs += ["-stream_loop", "-1", "-i", str(f)]
         fade = float(a.get("fade_ms", 1200)) / 1000.0
         fade = min(fade, max(0.5, dur / 4))
-        filters.append(
+        base = (
             f"[{idx}:a]atrim=0:{dur:.3f},asetpts=N/SR/TB,{_db(float(a.get('gain_db', -24)))},"
-            f"afade=t=in:st=0:d={fade:.2f},afade=t=out:st={max(0.0, dur - fade):.2f}:d={fade:.2f}[amb{i}]"
+            f"afade=t=in:st=0:d={fade:.2f},afade=t=out:st={max(0.0, dur - fade):.2f}:d={fade:.2f},"
         )
+        if amb_duck[i]:
+            filters.append(base + f"{afmt}[ambraw{i}]")
+            filters.append(
+                f"[ambraw{i}][vsc{sc_i}]sidechaincompress=threshold=0.03:ratio=6:attack=30:release=450,"
+                f"{afmt}[amb{i}]"
+            )
+            sc_i += 1
+        else:
+            filters.append(base + f"{afmt}[amb{i}]")
         mix_labels.append(f"[amb{i}]")
         idx += 1
 
@@ -408,7 +436,7 @@ def mix_file(target, plan=None, out_path=None, in_place=False, assets: Path = AS
         inputs += ["-i", str(f)]
         start_ms = int(start_s * 1000)
         filters.append(
-            f"[{idx}:a]adelay={start_ms}|{start_ms},{_db(float(e.get('gain_db', -12)))}[ev{i}]"
+            f"[{idx}:a]adelay={start_ms}|{start_ms},{_db(float(e.get('gain_db', -12)))},{afmt}[ev{i}]"
         )
         mix_labels.append(f"[ev{i}]")
         idx += 1
@@ -420,18 +448,22 @@ def mix_file(target, plan=None, out_path=None, in_place=False, assets: Path = AS
         fade = float(bgm.get("fade_ms", 800)) / 1000.0
         filters.append(
             f"[{idx}:a]atrim=0:{dur:.3f},asetpts=N/SR/TB,{_db(float(bgm.get('gain_db', -26)))},"
-            f"afade=t=in:st=0:d={fade:.2f},afade=t=out:st={max(0.0, dur - fade - 1):.2f}:d={fade:.2f}[bed]"
+            f"afade=t=in:st=0:d={fade:.2f},afade=t=out:st={max(0.0, dur - fade - 1):.2f}:d={fade:.2f},"
+            f"{afmt}[bed]"
         )
-        if bgm.get("duck", True):
-            filters.append("[bed][sc]sidechaincompress=threshold=0.02:ratio=8:attack=30:release=400[bgmd]")
+        if bgm_duck:
+            filters.append(f"[bed][vsc{sc_i}]sidechaincompress=threshold=0.02:ratio=8:attack=30:release=400,"
+                           f"{afmt}[bgmd]")
+            sc_i += 1
             mix_labels.append("[bgmd]")
         else:
             mix_labels.append("[bed]")
         idx += 1
 
     mix = "".join(mix_labels)
+    # 短剧平台响度基线 -14 LUFS（参考红果漫剧实测 -13.2 LUFS）；旧 -16 偏轻
     filters.append(f"{mix}amix=inputs={len(mix_labels)}:duration=first:normalize=0,"
-                   f"loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95[aout]")
+                   f"loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.95,{afmt}[aout]")
 
     if out_path is None:
         out_path = video if in_place else video.with_name(video.stem + "-sfx.mp4")
@@ -484,11 +516,13 @@ def build_auto_plan(video_json_path: Path):
 
     # 系列/地点信息
     env_text = ""
+    series_kind = ""
     for p in (ep / "series.json", ep.parent / "series.json"):
         if p.exists():
             try:
                 s = json.loads(p.read_text(encoding="utf-8-sig"))
                 env_text = " ".join(str(v.get("env", "")) for v in (s.get("locations") or {}).values())
+                series_kind = str(s.get("kind") or "")
             except Exception:
                 pass
             break
@@ -496,20 +530,23 @@ def build_auto_plan(video_json_path: Path):
     combined = f"{env_text} {all_visual} {cfg.get('title','')}"
 
     amb = []
+    # 声音床压到 -32~-36dB 并对人声侧链闪避（红果短剧对白干净，句间不能是持续噪声底）
     if _match(combined, KW["rain"]):
-        amb.append({"type": "rain", "gain_db": -24, "fade_ms": 1500})
+        amb.append({"type": "rain", "gain_db": -28, "fade_ms": 1500, "duck": True})
     if _match(combined, KW["wind"]):
-        amb.append({"type": "wind", "gain_db": -26, "fade_ms": 2000})
+        amb.append({"type": "wind", "gain_db": -33, "fade_ms": 2000, "duck": True})
     if _match(combined, KW["city"]) and len(amb) < 2:
-        amb.append({"type": "city", "gain_db": -26, "fade_ms": 1200})
+        amb.append({"type": "city", "gain_db": -34, "fade_ms": 1200, "duck": True})
     if not amb and _match(combined, KW["room"]):
-        amb.append({"type": "room", "gain_db": -27, "fade_ms": 800})
+        amb.append({"type": "room", "gain_db": -36, "fade_ms": 800, "duck": True})
     amb = amb[:2]
 
     events = []
     seen = 0
     for i, sc in enumerate(scenes):
-        text = " ".join(str(sc.get(k, "")) for k in ("narration", "text", "i2v_prompt", "visual"))
+        # 只用台词判事件；visual/i2v_prompt 是给画图模型看的英文场景描述，
+        # 拿它匹配关键词会在每个切点都误加 door/footsteps 音效。
+        text = " ".join(str(sc.get(k, "")) for k in ("narration", "text"))
         start = None
         if starts_ms is not None:
             if i < len(starts_ms):
@@ -541,10 +578,10 @@ def build_auto_plan(video_json_path: Path):
             plan["events"] = [e for e in events if float(e.get("start", 0)) < d - 0.2]
         except SystemExit:
             pass
-    # 悬疑/紧张题材给一条极低音量氛围垫
-    if _match(combined, ["悬疑", "惊悚", "紧张", "恐怖", "night", "雨夜"]):
+    # 悬疑/紧张题材、以及所有短剧：给一条低音量氛围垫（人声侧链闪避）
+    if series_kind == "shortdrama" or _match(combined, ["悬疑", "惊悚", "紧张", "恐怖", "night", "雨夜"]):
         plan["bgm"] = {"file": str(assets_default() / "generated" / "pad.wav"),
-                       "gain_db": -30, "duck": True, "loop": True, "fade_ms": 1500}
+                       "gain_db": -31, "duck": True, "loop": True, "fade_ms": 1500}
     return plan
 
 

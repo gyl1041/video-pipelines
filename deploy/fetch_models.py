@@ -24,8 +24,8 @@ GROUPS: dict[str, list[tuple[str, str, str]]] = {
     "core": [
         ("AI-ModelScope/Juggernaut-XL", "comfyui/checkpoints", "SDXL 写实底模 7G"),
         ("h94/IP-Adapter-FaceID", "comfyui/ipadapter", "FaceID PlusV2"),
-        ("Comfy-Org/Wan_2.1_ComfyUI_repackaged", "comfyui", "Wan2.1 i2v/文本编码/VAE"),
-        ("lightx2v/Wan2.1-I2V-14B-480P-StepDistill-CfgDistill", "comfyui/loras", "4 步蒸馏 LoRA"),
+        # Wan2.2 的精确文件清单见 deploy/models.manifest（推荐 fetch_models_ms.sh）
+        ("Comfy-Org/Wan_2.2_ComfyUI_repackaged", "comfyui", "Wan2.2 TI2V-5B/文本编码/VAE"),
         ("AI-ModelScope/Real-ESRGAN", "comfyui/upscale_models", "超分"),
         ("AI-ModelScope/GFPGAN", "GFPGAN", "磨皮"),
         ("ByteDance/LatentSync-1.5", "LatentSync", "口型 1.5（256）"),
@@ -37,7 +37,7 @@ GROUPS: dict[str, list[tuple[str, str, str]]] = {
         ("Qwen/Qwen3-30B-A3B-Instruct-AWQ", "llm/Qwen3-30B-A3B-Instruct-AWQ", "LLM 17G"),
     ],
     "wan22": [
-        ("muse/Wan2.2-TI2V-5B-FP8", "comfyui", "720p 图生视频（可选）"),
+        ("Comfy-Org/Wan_2.2_ComfyUI_repackaged", "comfyui", "Wan2.2 TI2V-5B（同 core；推荐 models.manifest）"),
     ],
 }
 

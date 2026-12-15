@@ -1,5 +1,9 @@
 # DSW 从零到出片（含 LatentSync 1.6 嘴部根治）
 
+> ⚠️ **当前版本完整安装流程、33 个模型清单、P6 改造与全部详细参数请以 `DSW/` 目录为准**：
+> [`DSW/README.md`](../DSW/README.md) · [`DSW/MODELS.md`](../DSW/MODELS.md) · [`DSW/PIPELINE_AND_PARAMS.md`](../DSW/PIPELINE_AND_PARAMS.md)
+> 一键：`bash deploy/install_cloud_all.sh`。本页为较早的最短跑通记录，其中旧模型名/体积/3 镜 demo 可能已过时（以 `deploy/models.manifest` 为准）。
+
 > 前提：PAI-DSW 实例已启动（**A10 24G**，镜像 PyTorch 2.x / Ubuntu 22.04），已装好 Claude Code。
 > 全程不需要 sudo。
 

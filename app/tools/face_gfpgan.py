@@ -11,6 +11,9 @@ import numpy as np
 import cv2, torch
 import insightface
 from insightface.app import FaceAnalysis
+# basicsr 1.4.2 仍按旧路径导入 torchvision.transforms.functional_tensor（新版 torchvision 已移除）
+import torchvision.transforms.functional as _tv_functional
+sys.modules.setdefault("torchvision.transforms.functional_tensor", _tv_functional)
 from gfpgan import GFPGANer
 
 PUBLIC = (Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)) / "public"

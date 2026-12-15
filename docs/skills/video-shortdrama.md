@@ -405,3 +405,14 @@ python tools\upscale.py     <video.json> --only 2,4,6 --force --fast
 
 计划格式与参数：`docs/guides/sfx-and-audio.md`。
 程序化音效库：`sfx_mix.py --gen` → `E:\AI\assets\sfx\generated`（真实素材放 `.../library/<类型>.wav` 同名优先）。
+
+## cinema-v2 电影化流程（2026-12-15）
+
+用户要求短剧靠场景和对话讲故事、同一场景跨镜背景只换视角不换景。新流程 `screenplay.json` → `cinema_prep.py` → `cinema_stills.py` → 全镜 FLF i2v → lipsync/face/normalize → 卡口 → render：
+
+- **场景 plate**：每场先出一张空景 `plates/<S>_<A>.png`，同场所有镜头只从它按 `crop` 裁切；人物由 FaceID SDXL 出图后用 ComfyUI `RemoveBackground`（BiRefNet_lite）+ 人像 bbox 贴回，背景像素与 plate 差异 MAE=0.00。
+- **全镜首尾帧 FLF**：`cinema_prep.py --compile` 给每镜写 end_src/end_crop/end_compose。没写 `end_crop` 的镜头末帧=首帧（固定机位）；写了的是推/拉镜，末帧复用首帧 `out/gens/` 里的人像生成图（只改 crop/bbox），不会被 Wan 渐变成另一套衣服/另一张脸。
+- **卡口**：`check_scene_consistency.py <ep_dir> --clips`（关键帧 mask 外 bgMAE ≤6，FLF 片段 5/50/95% 帧与首尾插值目标比低频背景）；`check_cast.py <video.json> --mode both`（只有正脸/微侧脸 yaw≤0.35、pitch≤0.72 才比 ArcFace；双人镜按人匹配；固定机位对白镜只有嘴动时 `check_motion.py` 用 median+p99 双条件，避免误判静帧）。
+- **预览渲染**：`short_drama.py <shots.json> --preview`；720p 用完整浮点 scale；字幕由 `make_video.burn` 生成 ASS（PlayRes 1920x1080，FontSize 40/MarginV 76 自动缩放），不要直接喂 SRT。
+- **BiRefNet_lite**：`/mnt/workspace/models/comfyui/background_removal/BiRefNet_lite.safetensors`；ComfyUI 核心补丁支持 lite 架构（`birefnet.py` … 见 CLAUDE.md）。ComfyUI 重启后 `LoadBackgroundRemovalModel` 才看见该模型。
+- **试片**：`data/projects/shortdrama/第九特区/ep01_cinema/out/final.mp4`（8 镜 19.3s / 720p / 0 旁白 / 4 对白）。未经用户确认不批量重做其他集/不覆盖旧 ep01。

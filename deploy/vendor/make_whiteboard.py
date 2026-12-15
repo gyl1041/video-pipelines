@@ -26,10 +26,10 @@ import argparse, hashlib, json, math, os, re, shutil, subprocess, sys, time, url
 from pathlib import Path
 
 ROOT = Path(r"E:\whiteboard")
-WB_SKILL = Path(os.environ["USERPROFILE"]) / ".openclaw/workspace/skills/srt-whiteboard-animation"
+WB_SKILL = Path(os.environ.get("USERPROFILE") or os.environ.get("HOME") or "/root") / ".openclaw/workspace/skills/srt-whiteboard-animation"
 ENV_PY = WB_SKILL / ".venv/Scripts/python.exe"
-FFMPEG = Path(r"E:\ffmpeg-5.1.2-essentials_build\bin\ffmpeg.exe")
-FFPROBE = Path(r"E:\ffmpeg-5.1.2-essentials_build\bin\ffprobe.exe")
+FFMPEG = Path(os.environ.get("FFMPEG") or r"E:\ffmpeg-5.1.2-essentials_build\bin\ffmpeg.exe")
+FFPROBE = Path(os.environ.get("FFPROBE") or r"E:\ffmpeg-5.1.2-essentials_build\bin\ffprobe.exe")
 TTS_HOME = Path(r"E:\LQD2.2.8\TTS\GPT-SoVITS")
 TTS_PY = TTS_HOME / "runtime/python.exe"
 TTS_HOST = "http://127.0.0.1:16860"
@@ -131,8 +131,8 @@ def load_voice(name):
     return data[name]
 
 
-def _edge_tts_wav(voice_name, text, speed=1.0):
-    """用 edge-tts 合成，返回 wav bytes（24k/16bit/mono）。"""
+def _edge_tts_wav(voice_name, text, speed=1.0, pitch="+0Hz"):
+    """用 edge-tts 合成，返回 wav bytes（24k/16bit/mono）。pitch 如 '-8Hz' 用于同底声区分角色。"""
     import asyncio
     import tempfile
     import edge_tts
@@ -142,8 +142,20 @@ def _edge_tts_wav(voice_name, text, speed=1.0):
     os.close(fd)
     try:
         async def _go():
-            await edge_tts.Communicate(text, voice_name, rate=rate).save(mp3)
-        asyncio.run(_go())
+            await edge_tts.Communicate(
+                text, voice_name, rate=rate, pitch=pitch or "+0Hz",
+                connect_timeout=30, receive_timeout=120, max_retries=5,
+            ).save(mp3)
+        last = None
+        for attempt in range(4):
+            try:
+                asyncio.run(_go())
+                break
+            except Exception as e:  # 网络抖动时重试，避免整条 TTS 崩掉
+                last = e
+                time.sleep(2 + attempt * 2)
+        else:
+            raise last
         wav = mp3[:-4] + ".wav"
         subprocess.run([str(FFMPEG), "-y", "-i", mp3, "-ar", "24000", "-ac", "1",
                         "-c:a", "pcm_s16le", wav],
@@ -157,7 +169,7 @@ def _edge_tts_wav(voice_name, text, speed=1.0):
 
 def tts_line(voice, text, speed):
     if voice.get("engine") == "edge":
-        return _edge_tts_wav(voice["voice"], text, speed)
+        return _edge_tts_wav(voice["voice"], text, speed, voice.get("pitch", "+0Hz"))
     if voice.get("engine") == "indextts":
         obj = {"ref_wav": voice["ref_wav"], "text": text, "lang": voice.get("lang", "zh"),
                "duration_factor": float(voice.get("duration_factor", 1.0)) / max(0.5, float(speed)),

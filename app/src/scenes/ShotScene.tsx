@@ -13,7 +13,8 @@ export const ShotScene: React.FC<{
   speaker?: string;
   camera?: string;
   elements?: any[];
-}> = ({ src, clip, clipFrames, clipFps, speaker, camera = "zoomIn", elements = [] }) => {
+  showSpeaker?: boolean;
+}> = ({ src, clip, clipFrames, clipFps, speaker, camera = "zoomIn", elements = [], showSpeaker = true }) => {
   const frame = useCurrentFrame();
   const chipIn = interpolate(frame, [6, 22], [0, 1], { extrapolateRight: "clamp" });
   const isNarrator = !speaker || speaker === "旁白";
@@ -39,7 +40,7 @@ export const ShotScene: React.FC<{
             "linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0.02) 30%, rgba(0,0,0,0.05) 60%, rgba(0,0,0,0.75) 100%)",
         }}
       />
-      {!isNarrator ? (
+      {!isNarrator && showSpeaker ? (
         <div
           style={{
             position: "absolute",

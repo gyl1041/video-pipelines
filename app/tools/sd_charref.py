@@ -19,6 +19,7 @@ from pathlib import Path
 ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
 sys.path.insert(0, os.environ.get("WHITEBOARD_ROOT", "/opt/whiteboard"))
 sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "tools" / "_vendor"))
 sys.stdout.reconfigure(encoding="utf-8")
 import sd_lineart as sl  # noqa: E402
 
@@ -89,8 +90,11 @@ def main():
     ref_dir.mkdir(exist_ok=True)
     only = {x.strip() for x in args.only.split(",") if x.strip()}
 
-    style = series.get("style", {})
-    ckpt = style.get("base_model") or sl.MODEL_25D
+    style = series.get("style") or {}
+    if not isinstance(style, dict):
+        style = {}
+    # 短剧 series.json 的 style 常写成 "realistic" 字符串；定妆图固定走写实 SDXL 底模。
+    ckpt = style.get("base_model") or "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors"
     backend = _plan_backend(args.backend, ckpt)
     print(f"[ref] 底模 {ckpt} -> 后端 {backend}")
 
@@ -110,7 +114,7 @@ def main():
                 seed = int(ch.get("seed", 12345))
                 app = ", ".join(x for x in (ch.get("appearance", ""), ch.get("wardrobe", "")) if x)
                 # 定妆图必须带上服装：这张图会被 FaceID 一直引用，衣服错整片都错
-                photo = series.get("style", {}).get("photo", "")
+                photo = style.get("photo", "")
                 outp = cc.txt2img(
                     f"{app}, {PORTRAIT}, {SDXL_STYLE}, {photo}".strip(", "),
                     neg=", ".join(x for x in (SDXL_NEG, series.get("negative_extra", "")) if x),
