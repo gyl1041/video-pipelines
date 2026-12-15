@@ -1,8 +1,8 @@
 # DSW 流水线工具链与全参数记录
 
 > 与 [README.md](README.md)（安装流程）和 [MODELS.md](MODELS.md)（模型清单）配套。
-> 记录当前仓库（含 2026-12-15 P5/动画短剧、cinema-v2、P6 `jimeng_pro` 改造）实际使用的工具、默认参数、环境变量、阈值与产物。
-> 所有默认值来自代码（`app/tools/`、`deploy/avconf.py`、`deploy/env.example`）；环境变量可覆盖。
+> **2026-12-15 起**：短视频/短剧唯一流程为 P6 `jimeng_pro`；旧 P4/P5 独立入口与 cinema-v2 流程已删除/停用，`short_drama.py` 默认且只运行 P6。下文 P4/P5 段落仅作共享工具与历史参数参考。
+> 记录当前仓库实际使用的工具、默认参数、环境变量、阈值与产物；默认值来自代码（`app/tools/`、`deploy/avconf.py`、`deploy/env.example`），环境变量可覆盖。
 
 ---
 
@@ -10,19 +10,18 @@
 
 | 模式 | 启用方式 | 入口 | 默认画布 | 说明 |
 |---|---|---|---|---|
-| P4 `short_drama` | 默认 / `PIPELINE_MODE=short_drama` | `app/tools/short_drama.py` | 1920×1080@25fps | 旧短剧（shots.json）；face/i2v/lipsync 等；保持兼容 |
-| P5 `drama_anime` | `--mode drama_anime` 或 `PIPELINE_MODE=drama_anime` | `app/tools/short_drama.py` | 跟随项目/默认 1920×1080 | 动漫短剧：Illustrious-XL、场景板裁切、IP-Adapter Plus/FaceID/ControlNet、Wan2.2 A14B、LatentSync 1.6、身份/场景/动态卡口 |
-| P6 `jimeng_pro` | `--mode jimeng_pro` 或 `PIPELINE_MODE=jimeng_pro` | `app/tools/short_drama.py`、`pro_script/pro_audio/...` | **1080×1920@25fps（9:16）**，关键帧/i2v 720×1280 | 音频先行反向创作、节拍重定时、古风调色/字幕/混音、分镜归档、16 项 pro_qc、模板批量 |
-| cinema-v2 | 项目含 `screenplay.json` / `--stage check` | `cinema_prep.py` → `cinema_stills.py` → 后续短剧阶段 | 横屏 1920×1080 | 空景 plate + BiRefNet_lite 抠像贴人 + FLF 首尾帧，身份/场景一致性优先 |
+| P4 `short_drama` | 已删除 | — | — | 旧横屏短剧（shots.json）独立入口已移除；底层工具仅供 P1–P3/P6 内部使用 |
+| P5 `drama_anime` | 已删除独立入口 | — | — | 动漫短剧工具仍供 P6 内部（plates/keyframes/drama_i2v/lipsync/edit/qc）；不得单独作为短视频流程调用 |
+| **P6 `jimeng_pro`** | **默认且唯一**（`app/tools/short_drama.py`；`PIPELINE_MODE=jimeng_pro`） | `app/tools/short_drama.py`、`pro_script/pro_audio/...` | **1080×1920@25fps（9:16）**，关键帧/i2v 720×1280 | 音频先行反向创作、节拍重定时、古风调色/字幕/混音、分镜归档、16 项 pro_qc、模板批量 |
+| cinema-v2 | 已归档停用 | — | — | 旧空景 plate + BiRefNet_lite 流程，不得用于短视频；旧产物保留不覆盖 |
 
-> 兼容原则：只有 P6 显式启用时才解析为 9:16 竖屏；无 `canvas` 的旧项目 `pro_canvas.resolve_canvas` 严格回落 1920×1080@25fps / 关键帧 1280×720。
-> 默认 `PIPELINE_MODE=short_drama`，P5/P6 参数写在 `.env` 但不改变旧流程行为。
+> 规则：短视频只解析为 P6 9:16 竖屏；`short_drama.py` 不再接受旧 `shots.json`/`video.json`，传入会直接报错；旧 P4/P5/cinema 流程不再有入口。
+> 默认 `PIPELINE_MODE=jimeng_pro`（`.env`/env.example/avconf 均一致），旧值会被忽略。
 
 ### 1.1 `short_drama.py` 阶段
 
-- P4 旧阶段：`all / check / tts / stills / facestill / i2v / lipsync / face / upscale / normalize / motion / castcheck / scenecheck / render / sfx / qc`
-- P5 `drama_anime`：`bible / tts / plates / stills / review / i2v / dc / lipsync / edit / qc` 等；`review` 打印审批表 + `out/review-sheet.png`；`--approve s01,s02` / `--reject s05 --note ...`；i2v 默认只跑已确认镜头（`--allow-unapproved`/`--force` 放行）
-- P6 `jimeng_pro`：`script | audio | plates | stills | i2v | dc | lipsync | edit | qc`；别名 `tts→audio`、`render→edit`、`sfx→audio`；支持 `--from <stage>` 续跑、`--only`、`--force`、`--script`、`--mode jimeng_pro`
+- 唯一阶段（P6 `jimeng_pro`）：`script | audio | plates | stills | i2v | dc | lipsync | edit | qc`；别名 `tts→audio`、`render→edit`、`sfx→audio`；支持 `--from <stage>` 续跑、`--only`、`--force`、`--script`；`--mode` 仅兼容显式 `jimeng_pro`。
+- 旧 P4/P5 阶段列表已随独立入口删除；下面 P5 工具参数仅作为 P6 共享组件参考。
 
 ---
 

@@ -1,4 +1,4 @@
-# DSW 独立安装流程（从空实例到 P4 / P5 / P6 成片）
+# DSW 独立安装流程（从空实例到 P6 短视频成片）
 
 > 适用环境：阿里云 PAI-DSW（推荐 **A10 24G**，Ubuntu 22.04 + PyTorch 2.x + Python 3.10），**无 sudo / 无 apt / 无 Docker**。
 > 本文是独立完整的 DSW 部署手册；配套：
@@ -13,7 +13,7 @@
 
 | 项目 | 建议 |
 |---|---|
-| GPU | A10 24G（LatentSync 1.6 512 / Wan2.2 A14B 需 ≥18G；8G 仅 P4 逐镜流程） |
+| GPU | A10 24G（LatentSync 1.6 512 / Wan2.2 A14B 需 ≥18G） |
 | 系统盘 | ≥100 GB |
 | 数据盘/持久目录 | `/mnt/workspace` 剩余 **≥120 GB**（模型 76.6 GiB + 产物与临时余量） |
 | 镜像 | PyTorch 2.x + Python 3.10 + CUDA 12.1 兼容驱动 |
@@ -110,8 +110,8 @@ LAT_CKPT=checkpoints/latentsync_unet.pt
 LAT_RESOLUTION=512
 LAT_VAE=/mnt/workspace/models/LatentSync/sd-vae-ft-mse
 GFPGAN_PATH=/mnt/workspace/models/GFPGAN/GFPGANv1.4.pth
-# P4 默认 / P5 / P6
-PIPELINE_MODE=short_drama
+# 短视频固定 P6 jimeng_pro（旧 P4/P5 独立入口已删除）
+PIPELINE_MODE=jimeng_pro
 SD_CKPT=illustrious_xl
 SD_STYLE_LORA=
 WAN_ENGINE=wan22_a14b
@@ -128,7 +128,7 @@ PRO_QC_STAB_P95_MAX=62
 ```
 
 - `LAT_CKPT` 指向 `$LAT_ROOT/checkpoints/latentsync_unet.pt`，该文件是下载清单 `LatentSync/latentsync_unet.pt` 的软链。
-- 默认模式仍是 P4 `short_drama`；**P5 用 `--mode drama_anime`，P6 用 `--mode jimeng_pro` 或 `PIPELINE_MODE=jimeng_pro`**，默认不改变旧流程。
+- 短视频固定 P6 `jimeng_pro`，`short_drama.py` 默认且只运行 P6；旧 P4 `short_drama` / P5 `drama_anime` 独立入口已删除，旧 `shots.json` 会直接报错。
 - `LAT_PY` 默认 LatentSync 独立 venv；各工具通过 `deploy/avconf.py` 读配置。
 
 ## 4. 启动 / 验收服务与模型
@@ -198,39 +198,22 @@ $P tools/pro_qc.py /mnt/workspace/data/projects/shortdrama/<剧>/ep01_pilot/stor
 确认阶段可用的总入口 / 续跑：
 
 ```bash
-$P tools/short_drama.py <ep>/storyboard.json --mode jimeng_pro --stage all
-$P tools/short_drama.py <ep>/storyboard.json --mode jimeng_pro --from edit
-$P tools/short_drama.py <ep> --mode jimeng_pro --stage stills --only 1,3
+$P tools/short_drama.py <ep>/storyboard.json --stage all
+$P tools/short_drama.py <ep>/storyboard.json --from edit
+$P tools/short_drama.py <ep> --stage stills --only 1,3
 # 模板批量（样片验收 + 用户确认后再用）
 $P tools/pro_template.py batch <pilot_dir> /mnt/workspace/data/projects/shortdrama/<剧>/series --episodes 10 --start 2
 ```
 
-### 5.2 P5 动漫短剧（`drama_anime`）
+### 5.2 其它流水线
 
 ```bash
-# 阶段：bible / tts / plates / stills / i2v / dc / lipsync / edit / qc ...
-$P tools/short_drama.py <shots.json> --mode drama_anime --stage all --keep-servers
-$P tools/short_drama.py <shots.json> --mode drama_anime --stage stills --only 1
-$P tools/short_drama.py <shots.json> --mode drama_anime --stage i2v --only 1
-```
-
-设计文档：`docs/guides/drama-anime-upgrade.md`；本地 8G 经验：`local/p5/README.md`、`docs/pipelines/P5-drama-anime-local.md`。
-注意：`local/p5/` 是本地 Windows 8G 版本脚本与经验，**DSW 版工具在 `app/tools/`**（Wan2.2 A14B / LatentSync 1.6 / IP-Adapter Plus / ControlNet / 身份卡口）。
-
-### 5.3 P4 旧短剧 / cinema-v2 / 其它流水线
-
-```bash
-# P4 默认（shots.json）
-$P tools/short_drama.py <shots.json> --stage all --keep-servers
-# cinema-v2（screenplay.json → prep → stills/plates → ...）
-$P tools/cinema_prep.py <ep_dir> --compile --strict
-$P tools/cinema_stills.py <ep_dir> --plates-only        # 每场一张空景 plate
-$P tools/cinema_stills.py <ep_dir> --hero 1             # 先试 1 镜
-# 其它流水线
+# 短视频/短剧只用 P6 jimeng_pro（见上）；旧 P4/P5/cinema-v2 独立入口已停用
+# P1–P3（介绍/科普/小说推文）仍用 make_video.py
 cd /mnt/workspace/av/app && $P tools/make_video.py <video.json>
 ```
 
-成本记账 + 关机：`cd /mnt/workspace/av && ./deploy/run_episode.sh <shots.json> --rate <元/小时> --shutdown`
+成本记账 + 关机：`cd /mnt/workspace/av && ./deploy/run_episode.sh <ep_dir>/storyboard.json --mode jimeng_pro --rate <元/小时> --shutdown`
 
 ## 6. 验收清单（部署完成逐项过）
 
@@ -241,7 +224,7 @@ cd /mnt/workspace/av/app && $P tools/make_video.py <video.json>
 | ComfyUI | `curl -s 127.0.0.1:8188/system_stats` | 返回 JSON；关键模型 `[是]` |
 | LatentSync | `$P deploy/check_env.py` 第 4 节 | `stage2_512.yaml` 存在、权重 >3 GB、VAE 存在 |
 | GPU | 同上第 2 节 | `torch.cuda.is_available() == True`，显存 ≥18/22 GB |
-| 冒烟 | `$P tools/short_drama.py ... --stage stills --only 1` | 产出静帧 png |
+| 冒烟 | `$P tools/make_keyframes.py <ep>/storyboard.json --only 1` | 产出 hero 关键帧 png（720×1280） |
 | P6 | 模板 init + `pro_script --compile --strict` | 8 镜 / 90s / 9:16 / 台词≤15 编译 PASS |
 
 ## 7. 常见问题排查

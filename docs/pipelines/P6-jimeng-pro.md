@@ -2,7 +2,7 @@
 
 > 2026-12-15 落地。参考方案：`docs/guides/jimeng-ai-drama-canvas-study.md`
 > 改造详解与验证记录：`docs/guides/pro-short-video-pipeline.md`
-> 兼容：默认 P4 `short_drama` / P5 `drama_anime` 不变；仅 `--mode jimeng_pro` 启用。
+> **唯一短视频流程**：`app/tools/short_drama.py` 默认且只运行 P6 `jimeng_pro`；旧 P4/P5 独立入口已删除，不再接受 `shots.json`。
 
 ## 一句话
 **音频先行 → 节拍重定时/反向分镜 → 竖屏场景板/关键帧/i2v/口型 → 卡点剪辑+古风调色/字幕/混音+分镜归档 → 16 项专项 QC → 模板批量。**

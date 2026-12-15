@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# 跑一集短剧：成本记账 + 日志 + 可选跑完自动关机
+# 跑一集短视频（P6 jimeng_pro）：成本记账 + 日志 + 可选跑完自动关机
 #
 # 用法：
-#   ./deploy/run_episode.sh /data/projects/shortdrama/xxx/ep02/shots.json
-#   ./deploy/run_episode.sh <shots.json> --stage all --rate 2.0 --shutdown
-#   ./deploy/run_episode.sh <shots.json> --stage all --final --shutdown   # 1080p 成片（默认 720p 预览）
-#   ./deploy/run_episode.sh <shots.json> --stage lipsync --only 3,5
-#   ./deploy/run_episode.sh <ep>/storyboard.json --mode jimeng_pro --stage all  # P6 竖屏专业短剧（script/audio/plates/stills/i2v/dc/lipsync/edit/qc）
+#   ./deploy/run_episode.sh <ep>/storyboard.json --stage all --rate 2.0 --shutdown
+#   ./deploy/run_episode.sh <ep>/storyboard.json --stage all --keep-servers --shutdown
+#   ./deploy/run_episode.sh <ep>/storyboard.json --from edit
+#   ./deploy/run_episode.sh <ep>/storyboard.json --stage stills --only 1,3 --force
+# 旧 P4/P5 shots.json 已不支持。
 set -euo pipefail
 
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -39,7 +39,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$SHOTS" ] || [ ! -f "$SHOTS" ]; then
-  echo "用法: $0 <shots.json|storyboard.json> [--stage all|...] [--mode short_drama|drama_anime|jimeng_pro] [--from stage] [--only 1,2] [--rate 2.0] [--shutdown]"
+  echo "用法: $0 <ep>/storyboard.json [--stage all|script|audio|plates|stills|i2v|dc|lipsync|edit|qc] [--from stage] [--only 1,2] [--rate 2.0] [--shutdown]"
   exit 2
 fi
 

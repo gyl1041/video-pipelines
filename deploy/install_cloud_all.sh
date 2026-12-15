@@ -134,7 +134,7 @@ sed -i "s#^GFPGAN_PATH=.*#GFPGAN_PATH=$M/GFPGAN/GFPGANv1.4.pth#" "$ENVF"
 ensure_env(){ grep -q "^$1=" "$ENVF" || echo "$1=$2" >>"$ENVF"; }
 ensure_env SD_PY "$VENV/bin/python"
 ensure_env DEPTH_ONNX "$M/depth/dav2_small/model_fp16.onnx"
-ensure_env PIPELINE_MODE short_drama
+ensure_env PIPELINE_MODE jimeng_pro
 ensure_env SD_CKPT illustrious_xl
 ensure_env WAN_ENGINE wan22_a14b
 ensure_env WAN_STEPS 4
@@ -213,36 +213,27 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 5. 冒烟测试（3 镜空镜 demo）
+# 5. 冒烟测试（P6 jimeng_pro 竖屏模板：script → plates → 1 镜关键帧 → 1 镜 i2v）
 # ---------------------------------------------------------------------------
 if [ "$DO_SMOKE" -eq 1 ]; then
-  log "5/6 冒烟测试（静帧 → i2v → 渲染）"
-  DEMO_DIR="$WORK/data/projects/shortdrama/demo/ep01"
-  mkdir -p "$DEMO_DIR"
-  cat > "$DEMO_DIR/shots.json" <<'EOF'
-{
-  "series": "演示", "episode": 1,
-  "shots": [
-    {"speaker":"旁白","cast":[],"scene":"loc","text":"深夜的办公室，只剩一盏灯还亮着。",
-     "visual":"dim empty office at night, one desk lamp glowing, rain on window, cinematic, semi-realistic 2.5d render, no face",
-     "camera":"push_in_slow","i2v_prompt":"台灯光晕轻轻晃动，窗外雨点划过玻璃",
-     "shot_size":"medium","lip":false},
-    {"speaker":"旁白","cast":[],"scene":"loc","text":"桌上的电话突然响了。",
-     "visual":"extreme close-up of a black telephone ringing on a metal desk, cold light, no face, cinematic",
-     "camera":"push_in_quick","i2v_prompt":"电话震动，旁边纸张被气流吹动",
-     "shot_size":"extreme_close","lip":false}
-  ]
-}
-EOF
+  log "5/6 冒烟测试（P6：模板 init → 严格编译 → plates → hero 关键帧 → i2v）"
+  DEMO_DIR="$WORK/data/projects/shortdrama/demo_p6/ep01"
   cd "$REPO_DIR/app"
   set -a; . "$REPO_DIR/.env"; set +a
-  "$VENV/bin/python" tools/short_drama.py "$DEMO_DIR/shots.json" --stage stills --only 1 2>&1 | tail -5
-  if ls "$DEMO_DIR"/stills/*.png >/dev/null 2>&1 || ls "$COMFY/../../public/images/demo-ep01"/*.png >/dev/null 2>&1; then
-    ok "静帧 OK"
-    "$VENV/bin/python" tools/short_drama.py "$DEMO_DIR/shots.json" --stage i2v --only 1 2>&1 | tail -5
-    ok "i2v 已尝试（结果见 $DEMO_DIR/clips）"
+  "$VENV/bin/python" tools/pro_template.py init "$DEMO_DIR" --template gufeng_zhaidou --episode 1 --title 演示 --force 2>&1 | tail -5
+  if "$VENV/bin/python" tools/pro_script.py "$DEMO_DIR" --compile --strict 2>&1 | tail -5; then
+    ok "P6 剧本严格编译 OK"
+    "$VENV/bin/python" tools/short_drama.py "$DEMO_DIR/storyboard.json" --stage plates 2>&1 | tail -5
+    "$VENV/bin/python" tools/short_drama.py "$DEMO_DIR/storyboard.json" --stage stills --only 1 2>&1 | tail -5
+    if ls "$DEMO_DIR"/shots/*/first.png >/dev/null 2>&1; then
+      ok "hero 关键帧 OK"
+      "$VENV/bin/python" tools/short_drama.py "$DEMO_DIR/storyboard.json" --stage i2v --only 1 2>&1 | tail -5
+      ok "i2v 已尝试（结果见 $DEMO_DIR/shots）"
+    else
+      warn "hero 关键帧失败，跳过后续冒烟"
+    fi
   else
-    warn "静帧失败，跳过后续冒烟"
+    warn "P6 模板编译失败，跳过后续冒烟"
   fi
 else
   log "5/6 跳过冒烟测试"
@@ -259,9 +250,8 @@ cat <<EOF
 
 下一步（先读 DSW/README.md，先试 hero shot 1 镜再全量）：
   cd $REPO_DIR/app && set -a && . $REPO_DIR/.env && set +a
-  $VENV/bin/python tools/short_drama.py <你的 shots.json> --mode drama_anime --stage all --keep-servers
-  # P6 专业竖屏：python tools/pro_template.py init <ep_dir> --template gufeng_zhaidou --episode 1 --title <片名> --compile
-  #             python tools/short_drama.py <ep_dir>/storyboard.json --mode jimeng_pro --stage all
+  $VENV/bin/python tools/pro_template.py init <ep_dir> --template gufeng_zhaidou --episode 1 --title <片名>
+  $VENV/bin/python tools/short_drama.py <ep_dir>/storyboard.json --stage all  # P6 jimeng_pro（唯一短视频流程）
 
 ⚠️ 用完：保存镜像 + 停止实例
 EOF

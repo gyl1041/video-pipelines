@@ -5,8 +5,9 @@
 > **音频驱动反向创作** 专业竖屏短剧流水线：9:16、台词 ≤15 字、90 秒、卡点剪辑、
 > 古风电影调色、分式字幕、分镜归档、量化 QC、模板批量扩展。
 >
-> 兼容性：默认模式仍是 P4 `short_drama`，P5 `drama_anime` 不受影响；
-> 只有 `--mode jimeng_pro` 或 `PIPELINE_MODE=jimeng_pro` 才走 P6。
+> **更新（2026-12-15）**：旧 P4/P5 短剧独立入口与旧 skill 流程已删除；
+> `app/tools/short_drama.py` 默认且只运行 P6 `jimeng_pro`，旧的 `shots.json` 会直接报错。
+> 本文中的 P4/P5 对比仅作改造历史记录。
 
 ---
 

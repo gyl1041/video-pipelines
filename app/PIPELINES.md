@@ -1,4 +1,6 @@
-# AutoVideo 四套流水线方案（v2）
+# AutoVideo 四套流水线方案（v2 · 历史文档）
+
+> ⚠️ 旧 P4/P5 短剧入口已删除，短视频/短剧只用 P6 `jimeng_pro`（`docs/pipelines/P6-jimeng-pro.md`）。本文 P1–P3 仍可参考，P4 段落仅作历史记录。
 
 > 引擎共用：Remotion（逐帧渲染）+ 本地 TTS（Edge / IndexTTS / GPT-SoVITS）+ ffmpeg（合成/烧字幕）+ ComfyUI（出图 / i2v / 超分）+ MuseTalk（口型）
 > 差别只在**编排层**：画面从哪来、每幕怎么切、状态记什么。

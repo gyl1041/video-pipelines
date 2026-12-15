@@ -42,8 +42,8 @@ LAT_CKPT = os.environ.get("LAT_CKPT", "checkpoints/latentsync_unet.pt")
 LAT_RESOLUTION = int(os.environ.get("LAT_RESOLUTION", "512"))
 
 # ---------- P5 · drama_anime 模式（增量；不影响默认 P4） ----------
-# 默认模式保持 P4 兼容；新流程用 CLI --mode drama_anime 或 PIPELINE_MODE=drama_anime 启用。
-PIPELINE_MODE = os.environ.get("PIPELINE_MODE", "short_drama")
+# 短视频固定 P6 jimeng_pro；旧 P4/P5 独立入口已移除。
+PIPELINE_MODE = os.environ.get("PIPELINE_MODE", "jimeng_pro")
 SD_CKPT = os.environ.get("SD_CKPT", "illustrious_xl")
 SD_STYLE_LORA = os.environ.get("SD_STYLE_LORA", "")
 # 新流程默认 A14B；部署缺失/显存不足时由 i2v 自动降级 wan22_5b 并打日志 [warn] fallback wan22_5b

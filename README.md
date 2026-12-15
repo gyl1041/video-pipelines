@@ -2,7 +2,7 @@
 
 把 **Claude Skills** 变成一套任何人都能下载、安装并运行的开源**视频自动生产流水线**。四套流水线共用一套引擎：
 
-> **Remotion（代码出画面 / 逐帧渲染） + 本地 TTS 配音 + ffmpeg 合成/烧字幕 + SD 出图 + ComfyUI 图生视频 + MuseTalk 口型 + Real-ESRGAN 超分**
+> **ComfyUI（出图 / i2v） + 本地 TTS + 口型 + ffmpeg/Remotion 渲染 + 调色/字幕/混音 + 量化 QC**
 
 每支视频只需写一份 `video.json`，剩下全自动。默认全部跑在**本机**，不花 API 钱，不上传素材。
 
@@ -11,7 +11,7 @@
 | **P1 Intro** | 介绍 / 讲解 / 汇报 / 课程 / 产品 PPT 风 | Remotion 图形（零出图） |
 | **P2 Science** | 科普 / 原理 / 机制拆解 | ComfyUI 出图（一句一画）+ Remotion 图解叠加 |
 | **P3 Novel** | 小说推文 / 连载剧情 / 多角色 | ComfyUI 角色一致出图（FaceID+修手）+ 多角色配音 + 运镜 |
-| **P4 Shortdrama** | 类红果一分钟全动态短剧 | 每镜都 i2v + MuseTalk 口型 + 超分 |
+| **P6 Shortvideo** | 专业竖屏短视频 / 短剧（9:16，音频先行，唯一短视频流程） | plates 场景板 + 关键帧 + i2v + LatentSync 口型 + 剪辑调色/归档 |
 | ⭐ **i2v 增强层** | 以上四套均可选 | 把静态图变**真动态**片段（Wan2.1 图生视频） |
 | ⭐ **超分层** | 转了 i2v 就必做 | i2v 只出 832×480，Real-ESRGAN 重建到 1080p |
 
@@ -108,14 +108,14 @@ video-pipelines/
 
 ---
 
-## 🧩 四套流水线一句话说明
+## 🧩 流水线一句话说明（P1–P3 / P6 短视频）
 
 - **P1 内容介绍**：写 `video.json`（标题/要点/流程/图表/四宫格/时间轴场景），Remotion 直接渲染成片。无需出图。
 - **P2 科普**：写分镜（每幕 narration + visual prompt）→ `sd_gen.py` 批量出图 → `make_video.py` 渲染 + 叠加图解（标注/箭头/数字/射线/粒子）。
 - **P3 小说推文**：`shots.json`（每镜 speaker/text/visual/camera）→ 多角色配音 `tts_multi.py` → 角色一致出图 `sd_gen.py` → 渲染 → `novel_close.py` 回写 `series.json`。**跨集一致性**靠 series.json。
-- **P4 短剧**：`shots.json` → 配音 → 每镜出关键帧 → **每镜都 i2v** → **MuseTalk 口型** → **Real-ESRGAN 超分** → Remotion 拼接 + 烧字幕。
-- **i2v 增强**：在 `video.json` 给关键镜头加 `"i2v": true`，出图后 `i2v_gen.py --only N` 把这些图转成真动态片段，Remotion 自动播放。P1~P3 **只给英雄镜头用**（每片 3~6 个），P4 每镜都用。
-- **超分**：`upscale.py` 把 i2v 的 832×480 重建到 1920×1080。**只要转了 i2v 就必须跟一步超分**，否则整张脸糊一档。P4 里必须排在 MuseTalk 之后（MuseTalk 嘴部贴图固定 256×256）。
+- **P6 短视频/短剧（唯一短视频流程）**：`script.json` + `bible/` → `pro_script --compile --strict` → **音频先行**（TTS + 0.25s 节拍重定时 + 古风混音 -14 LUFS）→ 竖屏 plates/关键帧/i2v/口型 → edit（9:16 1080×1920、转场、调色、ASS 字幕、归档）→ `pro_qc` 16 项。旧 P4 横屏 / P5 独立入口已删除。
+- **i2v 增强**：P1~P3 在 `video.json` 给关键镜头加 `"i2v": true`，出图后 `i2v_gen.py --only N` 转成动态片段。
+- **超分**：P1~P3 的 i2v 片段可用 `upscale.py` 重建 1080p。
 
 细节见 [`docs/pipelines.md`](docs/pipelines.md)。
 
@@ -168,31 +168,34 @@ python tools\prompt_builder.py --learn
 
 MIT。第三方工具（ComfyUI / SD WebUI / GPT-SoVITS / IndexTTS / Remotion / 各模型）遵循其各自许可证，请遵守原项目条款与模型授权。
 
-## 流水线一览（P1–P4）
+## 流水线一览（P1–P3 / P6 短视频）
+
+> 旧 P4 横屏短剧与 P5 独立入口已删除；做短视频/短剧只用 **P6 `jimeng_pro`**。
 
 | 流水线 | 用途 | 出图 | 动态 | 入口 |
 |---|---|---|---|---|
 | P1 内容介绍 | 讲解/汇报/PPT 风 | 否（纯 Remotion 图形） | 可选 i2v 背景 | `tools/make_video.py` |
 | P2 科普 | 原理图解 | ComfyUI/写实底模 | 可选英雄镜 i2v | `tools/sd_gen.py` + `make_video.py` |
 | P3 小说推文 | 连载/多角色/跨集一致 | ComfyUI + FaceID | 少量英雄镜 i2v | `make_video.py` 链 |
-| **P4 短剧** | **类红果一分钟全动态短剧；文案可自动拆多集** | **ComfyUI + FaceID** | **每镜 i2v + 口型 + 超分** | **`tools/short_drama.py`** |
+| **P6 短视频** | **专业竖屏 9:16 短视频/短剧；音频先行 + 反推分镜 + 卡点剪辑 + 16 项 QC** | **ComfyUI（Illustrious-XL / IP-Adapter Plus / ControlNet）** | **Wan2.2 A14B i2v + 动态漫 + LatentSync 1.6 口型** | **`tools/short_drama.py`（默认 `jimeng_pro`）** |
 
-### P4 短剧（全动态 · ~1分钟）
+### P6 短视频（`jimeng_pro` · 9:16 · ~90s）
 
-```powershell
-# 1)（可选）长文案自动拆成多集 + 生成场景表 locations + 各集 shots 骨架
-python tools/short_split.py 文案.txt --name <项目> --series <片名> --secs 60
-# 2) AI 细化 shots.json（每镜≤5s、visual/i2v_prompt/scene）后，一条命令出片：
-python tools/short_drama.py projects/shortdrama/<项目>/ep01/shots.json
-# 只重跑某一段（例：改了台词 → tts → i2v → lipsync → upscale）
-python tools/short_drama.py <shots.json> --stage lipsync --only 2,3
+```bash
+PY=/mnt/workspace/venvs/av/bin/python
+cd /mnt/workspace/av
+$PY app/tools/pro_template.py init /data/projects/shortdrama/<剧>/ep01_pilot --template gufeng_zhaidou --episode 1 --title <片名>
+$PY app/tools/pro_script.py <ep_dir> --compile --strict
+$PY app/tools/pro_audio.py <ep_dir>/storyboard.json
+$PY app/tools/make_keyframes.py <ep_dir>/storyboard.json --only 1   # 先试 hero shot
+$PY app/tools/short_drama.py <ep_dir>/storyboard.json --stage all   # 用户确认后才一条龙
+$PY app/tools/pro_qc.py <ep_dir>/storyboard.json --strict
 ```
 
-链路：`tts → stills → i2v → lipsync → upscale → render → qc`，单跑用 `--stage tts|stills|i2v|lipsync|upscale|render|qc`。
+链路：`script → audio → plates → stills → i2v → dc → lipsync → edit → qc`；
+成片 1080×1920@25fps，台词 ≤15 字/句，旁白 ≤20%，单行字幕 ≤16 字无底框，调色 `retro_film_dark`，响度 -14 LUFS，
+归档 `out/archive/NN_<名>.mp4` + `index.json`。
 
-- **背景/场景一致**：series.json 的 locations 表，同地点镜头共用 scene 标签 → 同 env 前缀 + 同 seed。
-- **服饰一致**：`series.json` 每个角色必须写 `wardrobe`（颜色 + 材质 + 位置写具体），会被拼进每镜 prompt。FaceID 只锁脸、锁不住帽子和衣服。
-- **转场不硬**：`video.json` 里写 `"gap_ms": 260, "overlap_ms": 150` —— 声音先过切点、画面后换；换 `scene` 的那一刀自动加 4 帧白闪（`WhiteFlash`，同场景连切不闪）。
-- 底模 **Juggernaut-XL-v9 写实 + IP-Adapter FaceID(权重0.62)**；图生视频 Wan2.1 I2V + lightx2v 4步；口型 MuseTalk v15；超分 Real-ESRGAN。
-- 详细安装/模型/下载：INSTALL.md；方案：docs/pipelines.md；技能：docs/skills/video-shortdrama.md。
-
+- 详细命令：`docs/pipelines/P6-jimeng-pro.md`；改造记录：`docs/guides/pro-short-video-pipeline.md`。
+- 部署/模型/参数：`DSW/README.md`、`DSW/MODELS.md`、`DSW/PIPELINE_AND_PARAMS.md`。
+- 技能：`docs/skills/video-shortdrama.md`（已改为 P6 唯一流程）。

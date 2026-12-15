@@ -227,8 +227,8 @@ LLM_BASE=http://127.0.0.1:8000/v1
 LLM_MODEL=Qwen3-30B-A3B-Instruct-AWQ
 LLM_KEY=sk-local-0000
 GFPGAN_PATH=$WORK/models/GFPGAN/GFPGANv1.4.pth
-# P5/P6 流水线参数（默认 modes；不填也不影响旧 P4）
-PIPELINE_MODE=short_drama
+# 短视频固定 P6 jimeng_pro（旧 P4/P5 独立入口已移除）
+PIPELINE_MODE=jimeng_pro
 SD_CKPT=illustrious_xl
 SD_STYLE_LORA=
 WAN_ENGINE=wan22_a14b
@@ -280,8 +280,8 @@ cat <<EOF
 4) 跑一集（24G 建议 --keep-servers，不用每镜重启）
    先读 DSW/README.md（完整流程 + 参数）；先试 hero shot 1 镜再全量
    source $REPO_DIR/.env
-   $VENV/bin/python tools/short_drama.py <shots.json> --stage all --keep-servers
-   # P6 专业竖屏：python tools/pro_template.py init <ep_dir> --template gufeng_zhaidou --episode 1 --title <片名>
+   $VENV/bin/python tools/pro_template.py init <ep_dir> --template gufeng_zhaidou --episode 1 --title <片名>
+   $VENV/bin/python tools/short_drama.py <ep_dir>/storyboard.json --stage all  # P6 jimeng_pro（唯一短视频流程）
 
 ⚠️ 用完务必在控制台【停止实例】，否则一直扣计算时！
 
