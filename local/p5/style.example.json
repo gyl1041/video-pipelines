@@ -1,0 +1,22 @@
+{
+  "style": "guofeng, chinese style, cnarchi, chinese mud brick house, earthen wall, brick kang bed, rural chinese home, rough wooden beams, paper window, masterpiece, best quality, very aesthetic, detailed anime background art, clean polished lineart, cel shading, soft lighting, muted warm palette, high detail",
+  "style_desc": "2D 国漫动画，赛璐璐上色，干净线条，电影感光影，低饱和暖色调",
+  "loras": [["guofeng_illustration_sdxl.safetensors", 0.6], ["chinese_architecture_sdxl.safetensors", 0.9]],
+  "negative": "japanese room, tatami, shoji, sliding door, japanese architecture, kimono, japanese clothes, text, watermark, logo, signature, extra fingers, deformed hands, extra limbs, bad face, blurry, lowres, jpeg artifacts, sketch, rough lines, monochrome",
+  "suffix": "16:9, cinematic composition",
+  "lora": "",
+  "lora_weight": 0.7,
+  "ckpt": "animagine-xl-4.0.safetensors",
+  "sampler": "euler_ancestral",
+  "steps": 28,
+  "cfg": 6.0,
+  "clip_skip": -2,
+  "plate_width": 1344,
+  "plate_height": 768,
+  "keyframe_width": 1216,
+  "keyframe_height": 704,
+  "img2img_denoise": 0.7,
+  "narrator_voice": "jingjing",
+  "tts_speed": 1.0,
+  "lipsync": false
+}
