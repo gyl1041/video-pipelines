@@ -58,3 +58,34 @@ D:\APP\python\python.exe tools\drama_anime.py E:\AI\projects\shortdrama\<项目>
 - **口型**：本地跳过；要口型需 DSW LatentSync 1.6 或实拍脸
 - **无 IP-Adapter Plus / ControlNet**：补上能明显改善"人物放进场景"
 - **曝光一致性**：同场镜头 YAVG 差仍可能 >10（关键帧亮度不齐）→ 后续在 stills 后加自动曝光匹配
+
+## 即梦式专业流程改造（2026-12-15 落地）
+参照 `docs/guides/jimeng-ai-drama-canvas-study.md` 对即梦画布 174 节点的拆解，本地已加：
+
+### 1. storyboard schema 新增字段
+- `geography`：空间关系/方位/站位（自然语言，写进视频 prompt）
+- `wardrobe_lock`：{角色id: 服装锁定描述}，同场同角色服装不漂（同时进 SDXL prompt 与视频 prompt）
+- `screen_direction`：画面朝向（左/右看，防越轴）
+- `refs`：参考图（沿用场景板路径）
+
+### 2. 结构化视频 prompt（`asset_bible.build_video_prompt`）
+分三节拼给 Wan：`【一、场景描述】`（场景/时间/天气/光线/比例/风格 `style.style_desc`）
+`【二、空间关系与通用提示词】`（geography + 服饰锁定 + 画面朝向）
+`【三、本镜头】`（镜别/机位/运镜/动作）。i2v_gen 的 `i2v_prompt` 已换用它。
+
+### 3. 版本管理 + 审批闭环
+- 关键帧生成自动归档：`stills/versions/<sid>_vNN.png`；新版 = 当前 `approvals.json` 版本 +1
+- `approvals.json`：{sid: {status: 待检查|已确认|用户否决, version, note, updated}}
+- 命令：
+  ```
+  --stage review                       # 打印审批表 + out/review-sheet.png（带 OK/PENDING/REJECTED 角标）
+  --approve s01,s02                    # 确认
+  --reject s05 --note "脸崩了"          # 否决（带原因）
+  ```
+- **i2v 阶段默认只跑「已确认」镜头**；未确认会跳过并提示。紧急时加 `--allow-unapproved` 或 `--force`。
+- 审批过期自动失效：重新生成 stills 会把该镜状态重置为「待检查」、版本 +1。
+
+### 4. 待补（本地硬件/模型缺口）
+- 参考图控制：IP-Adapter Plus + ControlNet SDXL（未装）
+- 角色 LoRA / 主体参考图库 `refs/`（未下载/未训练）
+- 多镜头段落生成：本地 Wan 只能单镜，靠多镜 + 剪辑模拟
