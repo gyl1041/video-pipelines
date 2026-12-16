@@ -528,3 +528,19 @@ python app/tools/blockout_gen.py <ep_dir> --force   # 按 scene location 选模�
 
 ### 必读
 - **流水线全景（给完全不懂的人）**：`docs/guides/pipeline-mental-model.md` —— 10 步流水线、每步技术解决什么问题、踩坑手册、目录地图、本地/DSW 映射。
+
+---
+
+## ⑫ 声音设计与情绪配音（2026-12-16）
+
+- **声音设计文档**：`docs/guides/audio-sound-design.md`。分镜每镜写 `sfx_plan`：
+  `[{"type":"slap","at_ratio":0.18,"gain_db":-12},{"type":"footsteps","at_ratio":0.28,"count":2},{"type":"breath","at":"speech","delta":-0.15}]`
+  （支持 at 秒 / at_ratio / speech+delta / cut / end；kind：step footsteps breath slap thud door cloth rustle paper sword gunshot cup_clink cup_shatter whoosh heartbeat drum_hit bell wind rain）
+- **命令**：`director_enrich.py <ep> --llm`（自动产 sfx_plan）→ `audio_design.py <ep> --auto`（补缺）→ 剪辑后 `audio_design.py <ep> --snap`（帧差峰值吸附）；混音时 `build_sfx_plan` 自动吸附（`SFX_SNAP=0` 关）。素材变体放 `assets/sfx/library/<kind>/*.wav`。
+- **IndexTTS 情绪配音**（本地 `E:\AI\engines\IndexTTS`，venv；模型 `checkpoints/` + `hf_cache/`）：
+  - 分镜字段：`voice_ref`（5~15s 参考 wav）、`emotion`（angry/happy/sad/afraid/disgusted/melancholic/surprised/calm 或中文）、`emo_text`（自由文本，优先于 vector）、`laugh: true`（句尾哈哈哈+happy）、`lipsync:true`。
+  - 本地：`storyboard.json` 顶层 `"tts_engine":"indextts"`（或 env `TTS_ENGINE=indextts`）→ `pro_local.py <proj> --stage tts` 自动按 `voice_ref` 分组批量合成（模型只加载一次）。
+  - 单测：`python tts_indextts.py --ref refs/voice/qinyu.wav --text "..." --out a.wav --emotion angry`；`--laugh` 试笑声。
+  - 输出已做 80ms 淡出 + 150ms 静音尾（48k mono），不会突然切断；不要再二次淡出。
+  - 参考音色可用 `E:\LQD2.2.8\TTS\aigc\model\ref-audio\默认\`（秦禹=砂金/齐麟=卢卡/李司长=罗刹/老三=刃/旁白=云溪）。
+- DSW 接入说明：`DSW/CLAUDE_TASK_2026-12-16_audio-indextts.md`。

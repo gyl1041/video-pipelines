@@ -80,3 +80,4 @@ python tools/make_video.py /data/projects/science/<项目>/video.json
 4. 日志：`/data/projects/_logs/*.log`
 
 - 流水线全景（新人必读，技术为什么这么选 + 踩坑手册）：`docs/guides/pipeline-mental-model.md`
+- 声音设计（音效同步 + IndexTTS 情绪配音）：`docs/guides/audio-sound-design.md`

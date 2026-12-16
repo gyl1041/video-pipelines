@@ -284,6 +284,33 @@ def run(storyboard_path, final=None, no_base=False):
     add("音频混音", f"mode={audio_mode} events={ev_n} plan={'yes' if plan_p.is_file() else 'no'}",
         "pro_audio 混音 + 事件音计划", audio_mode == "pro_audio" and plan_p.is_file() and ev_n >= 1)
 
+    # ---------- 5b) 声音设计（P0/P1/P2）----------
+    _shots_all = sb.get("shots") or []
+    if any((x.get("sfx_plan") or x.get("beats")) for x in _shots_all):
+        n_shots = len(_shots_all)
+        with_plan = sum(1 for x in _shots_all if x.get("sfx_plan") or x.get("sfx"))
+        ok_files = 0
+        kinds = []
+        if plan_p.is_file():
+            try:
+                _pl = json.loads(plan_p.read_text(encoding="utf-8"))
+                _evs = _pl.get("events") or []
+                ok_files = sum(1 for e in _evs if e.get("file") and Path(str(e["file"])).is_file())
+                kinds = sorted({str(e.get("type") or e.get("kind")) for e in _evs})
+            except Exception:
+                pass
+        broken = max(0, ev_n - ok_files)
+        add("声音设计", f"带音效镜头 {with_plan}/{n_shots} · 事件 {ev_n} · 文件缺失 {broken} · kinds={','.join(kinds[:8])}",
+            "每个镜头有音效计划 · 事件文件存在 · 事件≥1",
+            with_plan >= max(1, n_shots - 1) and broken == 0 and ev_n >= 1)
+        srp = ep_dir / "out" / "sfx_snap_report.json"
+        if srp.is_file():
+            try:
+                _sr = json.loads(srp.read_text(encoding="utf-8"))
+                add("动作吸附(sync_to_motion)", f"吸附 {_sr.get('moved')}/{_sr.get('total')}", "报告存在（无强制）", True)
+            except Exception:
+                pass
+
     # ---------- 6) 字幕 ASS ----------
     ass_p = out_dir / "subtitle.ass"
     sub_cfg = pc.get_subtitle_cfg(ep_dir, sb)

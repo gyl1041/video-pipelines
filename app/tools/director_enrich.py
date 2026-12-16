@@ -287,6 +287,20 @@ def _det_enrich(shot, sb_scene):
     camera = {"shot_size": ss, "angle": angle, "lens": _lens_of(shot), "move": move}
     sound = {"ambience": list(sb_scene.get("ambience") or [])[:3],
              "sfx": [str(x) for x in (shot.get("sfx") or []) if isinstance(x, str)]}
+    # P0: 声音拍点 sfx_plan（动作文本 → 事件；另有呼吸底噪兜底）
+    sfx_plan = []
+    try:
+        import audio_design
+        dur = float(shot.get("duration") or shot.get("dur") or 4.0)
+        sfx_plan = audio_design.auto_sfx_plan(shot, dur)
+    except Exception:
+        sfx_plan = []
+    if not sfx_plan and emo_key in ("tense", "angry", "sad", "tired"):
+        sfx_plan = [{"type": "breath", "at": "speech", "delta": -0.15,
+                     "gain_db": -22, "label": "呼吸（情绪底噪）"}]
+    if not any(x.get("type") == "breath" for x in sfx_plan) and (shot.get("dialogue") or []):
+        sfx_plan.append({"type": "breath", "at": "speech", "delta": -0.15,
+                         "gain_db": -24, "label": "开口前轻呼吸"})
     return {
         "environment": env[:5],
         "weather": sb_scene.get("weather") or "clear",
@@ -303,6 +317,7 @@ def _det_enrich(shot, sb_scene):
         "camera": camera,
         "dynamic_elements": dyn,
         "sound": sound,
+        "sfx_plan": sfx_plan,
     }
 
 
@@ -404,6 +419,7 @@ LLM_PROMPT = """你是资深影视短剧导演+分镜师。基于给定的「场
  "camera": {"shot_size": "远/全/中/中近/近/特 之一", "angle": "英文", "lens": "英文如 50mm lens", "move": "英文"},
  "dynamic_elements": ["至少1个动态次要元素（英文）", ...],
  "sound": {"ambience": ["英文环境声", ...], "sfx": ["英文事件音", ...]},
+ "sfx_plan": [{"type": "footsteps|step|breath|slap|thud|door|cloth|rustle|paper|sword|gunshot|cup_clink|cup_shatter|whoosh|drum_hit|bell", "at_ratio": 0.0-1.0, "gain_db": -18, "count": 2, "interval": 0.32, "label": "中文说明（如：右手拍桌）"}],
  "rich_prompt": "英文，给 SDXL 关键帧的文生图 prompt：保留原始主体/人物外观，加入环境细节、天气光线、表情、动作、前景/背景层次、镜头参数。150-220词",
  "i2v_prompt": "英文，给图生视频：动作从 start 到 end 的具体运动 + 1-2 个次要动态 + 镜头运动 + 表情保持。若对白镜，加 'mouth closed, speaking softly'（嘴型交口型模型）。60-120词",
  "negative_extra": "英文负向词（不要悬空门窗/亮斑亮线/过曝/多余手指/文字水印等）"
@@ -494,6 +510,8 @@ def enrich(storyboard_path, use_llm=False, strict=False, md_path=None, force=Fal
         for k in ("environment", "weather", "sky", "time_of_day", "light_dir", "layers",
                   "action", "expression", "camera", "dynamic_elements", "sound"):
             sh[k] = base[k]
+        if base.get("sfx_plan") is not None and (force or not sh.get("sfx_plan")):
+            sh["sfx_plan"] = base["sfx_plan"]
         sh["lens"] = sh["camera"].get("lens")
         sh["negative_extra"] = neg_extra
         # 统一字段：P6 用 first_prompt/negative，本地 demo 用 prompt/neg

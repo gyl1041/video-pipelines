@@ -228,3 +228,12 @@
 ---
 
 *本文与代码同步维护：改动流水线时请顺手更新此表的「踩坑手册」。*
+
+---
+
+## 7. 声音设计（2026-12-16 新增）
+
+- **技术方案**：`docs/guides/audio-sound-design.md`（P0 分镜拍点→事件 / P1 动作吸附+场景混响 / P2 自动事件；IndexTTS-2 情绪配音）。
+- **一句话**：声音和画面共用一套时间码——分镜 `sfx_plan`（at / at_ratio / speech+delta / cut / end）→ `audio_design.parse_events` 绝对时间事件 → 剪辑后用帧差峰值 `snap_events_to_motion` 把脚步/拍桌吸附到真实动作；环境床全片连续 + duck；每类音效可从 `library/<kind>/*.wav` 取变体。
+- **配音**：`tts_indextts.py`（IndexTTS-2，零样本克隆 + emo_text/emo_vector/laugh + 句尾淡出 80ms + 150ms pad；批量一次加载）。本地装于 `E:\AI\engines\IndexTTS`。
+- 新增踩坑：`pip` 在 7897 代理不可达时要 `NO_PROXY=*` 直连 tsinghua/aliyun；torch 只有 `2.8.0+cu128`（无 2.8.1）；ModelScope 直连 ~15-20MB/s 比代理快得多。

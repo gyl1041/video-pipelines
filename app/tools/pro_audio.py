@@ -35,6 +35,7 @@ import asset_bible as ab  # noqa: E402
 import drama_comfy as dc  # noqa: E402  (loads .env)
 import pro_canvas as pc  # noqa: E402
 import sfx_mix  # noqa: E402
+import audio_design  # noqa: E402
 
 FFMPEG = os.environ.get("FFMPEG") or shutil.which("ffmpeg") or "ffmpeg"
 FFPROBE = os.environ.get("FFPROBE") or shutil.which("ffprobe") or "ffprobe"
@@ -341,6 +342,43 @@ def synth_pro(kind: str, seconds: float | None = None) -> list:
         secs = seconds or (20.0 if kind in ("pad", "wind", "room", "rain") else 2.0)
         return sfx_mix.synth(kind, secs)
     sr = PRO_SR
+    if kind == "step":
+        n = int(0.28 * sr); x = [0.0] * n
+        _add_noise_burst(x, 0.0, 0.10, amp=0.9, decay=0.028, seed=101)
+        _add_tone(x, 0.0, 0.16, 72, amp=0.8, decay=0.05, sr=sr, harmonics=0.15)
+        return _norm(_lowpass(x, 2600, sr), 0.8)
+    if kind == "thud":
+        n = int(0.5 * sr); x = [0.0] * n
+        _add_tone(x, 0.0, 0.35, 60, amp=1.0, decay=0.07, sr=sr, harmonics=0.15)
+        _add_noise_burst(x, 0.0, 0.18, amp=0.5, decay=0.03, seed=102)
+        return _norm(_lowpass(x, 1800, sr), 0.9)
+    if kind == "breath":
+        n = int(1.1 * sr); x = _lowpass(_highpass(_noise(n, 77), 300, sr), 3200, sr)
+        for i in range(n):
+            t = i / sr
+            env = min(1.0, t / 0.30) * math.exp(-max(0.0, t - 0.30) / 0.28)
+            x[i] *= env * 0.55
+        return _norm(x, 0.5)
+    if kind == "cloth":
+        n = int(0.55 * sr); raw = _noise(n, 78)
+        x = _lowpass(_highpass(raw, 900, sr), 5000, sr)
+        for i in range(n):
+            t = i / sr
+            env = math.sin(math.pi * min(1.0, t / 0.55)) ** 2
+            x[i] *= env * 0.5
+        return _norm(x, 0.5)
+    if kind == "rustle":
+        n = int(0.7 * sr); x = _highpass(_noise(n, 79), 1500, sr)
+        r = random.Random(80)
+        for _ in range(6):
+            a = r.randrange(0, max(1, n - 400)); ln = r.randrange(120, 400)
+            for j in range(ln):
+                if a + j < n:
+                    x[a + j] *= 0.6 + 0.4 * r.random()
+        for i in range(n):
+            t = i / sr
+            x[i] *= min(1.0, t / 0.08) * math.exp(-max(0.0, t - 0.08) / 0.25)
+        return _norm(x, 0.5)
     if kind == "slap":
         n = int(0.45 * sr)
         x = [0.0] * n
@@ -599,7 +637,7 @@ def _sfx_root(ep_dir: Path) -> Path:
         return p2
 
 
-def _ensure_pro_asset(ep_dir: Path, kind: str) -> Path:
+def _ensure_pro_asset(ep_dir: Path, kind: str, variant=None) -> Path:
     kind = SFX_ALIASES.get(kind, kind)
     root = _sfx_root(ep_dir)
     # library 优先（用户可放真实素材）
@@ -608,6 +646,14 @@ def _ensure_pro_asset(ep_dir: Path, kind: str) -> Path:
         for nm in (f"{kind}{ext}", f"pro_{kind}{ext}"):
             if (lib / nm).is_file():
                 return lib / nm
+    # 变体目录优先: library/<kind>/*.{wav,mp3,flac}（随机选一份，避免重复感）
+    vdir = lib / kind
+    if vdir.is_dir():
+        variants = sorted(x for x in vdir.iterdir() if x.suffix.lower() in (".wav", ".mp3", ".flac"))
+        if variants:
+            if isinstance(variant, int):
+                return variants[variant % len(variants)]
+            return random.choice(variants)
     p = root / f"{kind}.wav"
     if p.is_file() and p.stat().st_size > 100:
         return p
@@ -645,6 +691,10 @@ def build_sfx_plan(sb: dict, timeline: dict, ep_dir: Path, beats: dict | None = 
     # 默认：室内环境床 + 暗色 pad，避免死寂
     ambience = design.get("ambience")
     if not isinstance(ambience, list):
+        ambience = None
+    if isinstance(design.get("ambience"), list) and design.get("ambience"):
+        ambience = design.get("ambience")
+    if not ambience:
         ambience = [{"type": "room", "gain_db": -34, "duck": True}]
     bgm = design.get("bgm")
     if bgm is None:
@@ -723,6 +773,30 @@ def build_sfx_plan(sb: dict, timeline: dict, ep_dir: Path, beats: dict | None = 
                        "gain_db": float(item.get("gain_db", -14)),
                        "label": item.get("label") or kind})
 
+    # ---- audio_design：sfx_plan / beats 解析（P0：at_ratio / speech / 脚步序列 / breath）
+    try:
+        ad_events = audio_design.parse_events(sb, timeline)
+    except Exception as exc:
+        _log(f"[warn] audio_design 解析失败: {exc}")
+        ad_events = []
+    if ad_events:
+        events = []
+        for ae in ad_events:
+            events.append({
+                "shot": ae.get("shot"), "type": ae.get("kind"), "kind": ae.get("kind"),
+                "start": float(ae.get("start", 0.0)), "gain_db": float(ae.get("gain_db", -15)),
+                "label": ae.get("label"), "pitch": ae.get("pitch"),
+                "variant": ae.get("variant"), "sync_to_motion": ae.get("sync_to_motion"),
+                "sync": ae.get("sync_to_motion"), "source": ae.get("source"),
+            })
+    # 运动吸附（P1，若镜头剪辑已存在）
+    if events and os.environ.get("SFX_SNAP", "1") not in ("0", "false", "False"):
+        try:
+            events, srep = audio_design.snap_events_to_motion(events, ep_dir, timeline)
+            if srep.get("total"):
+                _log(f"动作吸附 {srep['moved']}/{srep['total']}（窗口 {0.6}s）")
+        except Exception as exc:
+            _log(f"[warn] 动作吸附跳过: {exc}")
     events.sort(key=lambda e: e["start"])
     amb_resolved = []
     for a in ambience:
@@ -755,8 +829,28 @@ def build_sfx_plan(sb: dict, timeline: dict, ep_dir: Path, beats: dict | None = 
             "loop": bool(bgm.get("loop", True)),
             "fade_ms": float(bgm.get("fade_ms", 900)),
         }
+    # 场景位置 → 混响预设（让动作声"在场景里"而不是贴脸）
+    loc_of = {}
+    sb_bible = sb.get("scene_bible") or {}
+    for sh in sb.get("shots") or []:
+        sid = str(sh.get("id") or "")
+        loc = str(sh.get("location") or "")
+        sc = sb_bible.get(str(sh.get("scene") or "")) or {}
+        if not loc:
+            loc = str(sc.get("location") or "")
+        loc_of[sid] = loc
     for e in events:
-        e["file"] = str(_ensure_pro_asset(ep_dir, e["type"]))
+        if e.get("kind") and e.get("type") in (None, ""):
+            e["type"] = e["kind"]
+        e["file"] = str(_ensure_pro_asset(ep_dir, e["type"], variant=e.get("variant")))
+        if e.get("reverb_filter") is None:
+            kind = e.get("type")
+            if kind not in ("breath", "heartbeat", "wind", "rain"):
+                rv = audio_design.scene_reverb(loc_of.get(str(e.get("shot") or ""), ""))
+                if rv:
+                    e["reverb_filter"] = rv
+        if not e.get("pitch") and e.get("type") in ("step", "cloth", "rustle", "slap"):
+            e["pitch"] = round(random.uniform(0.95, 1.05), 3)
     plan = {"ambience": amb_resolved, "bgm": bgm_resolved, "events": events}
     (ep_dir / "audio" / "sfx_plan.json").write_text(
         json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -846,8 +940,16 @@ def mix_audio(ep_dir, sb, timeline, out_wav: Path, plan: dict | None = None,
             st = max(0.0, st)
             inputs += ["-i", e["file"]]
             ms = int(st * 1000)
+            pref = ""
+            _p = e.get("pitch")
+            if _p and abs(float(_p) - 1.0) > 1e-3:
+                pref += (f"asetrate={MIX_SR}*{float(_p):.3f},aresample={MIX_SR},"
+                         f"atempo={1.0/float(_p):.3f},")
+            _rv = str(e.get("reverb_filter") or "")
+            if _rv:
+                pref += _rv + ","
             filters.append(
-                f"[{idx}:a]adelay={ms}|{ms},volume={float(e.get('gain_db', -15))}dB,{afmt}[ev{i}]")
+                f"[{idx}:a]{pref}adelay={ms}|{ms},volume={float(e.get('gain_db', -15))}dB,{afmt}[ev{i}]")
             mix_labels.append(f"[ev{i}]")
             idx += 1
         if bgm:
