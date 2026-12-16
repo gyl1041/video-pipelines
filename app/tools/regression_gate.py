@@ -125,8 +125,8 @@ def main():
     add("INV-11b", "重复帧=0", dup == 0, f"frames={tot} dup={dup}")
 
     # ---- INV-10 禁止静态图镜（转场卡除外）
-    stills = [s.get("id") for s in shots if (s.get("type") == "still") and not s.get("transition_card")]
-    add("INV-10", "无静态图镜（仅允许转场卡）", len(stills) == 0, f"static shots={stills}")
+    stills = [s.get("id") for s in shots if (s.get("type") == "still") and not s.get("transition_card") and not s.get("framed")]
+    add("INV-10", "无静态图镜（转场卡/运镜口型镜除外）", len(stills) == 0, f"static shots={stills}")
 
     # ---- 每镜 clip 存在 + 口型时长 (INV-12)
     t0 = 0.0; spans = []

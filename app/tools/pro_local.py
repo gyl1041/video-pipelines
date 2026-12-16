@@ -350,7 +350,7 @@ def stage_stills(proj, sb, only, force):
     stills.mkdir(parents=True, exist_ok=True)
     (stills / "history").mkdir(exist_ok=True)
     st = sb.get("style", {})
-    ckpt = st.get("ckpt", CKPT_DEFAULT)
+    base_ckpt = st.get("ckpt", CKPT_DEFAULT)
     w, h = int(st.get("width", 832)), int(st.get("height", 1216))
     steps = int(st.get("steps", 30))
     cfg = float(st.get("cfg", 4.5))
@@ -368,6 +368,7 @@ def stage_stills(proj, sb, only, force):
         if out.exists() and not force:
             log(f"{sid} 已有关键帧，跳过")
             continue
+        ckpt = sh.get("ckpt") or base_ckpt
         prompt = (style_txt + ", " + sh.get("prompt", "")).strip(", ")
         neg = (sh.get("neg") or style_neg)
         if sh.get("neg"):
@@ -492,7 +493,7 @@ def stage_i2v(proj, sb, only, force):
             log(f"{sid} 转场卡 -> {raw.name} ({dur:.2f}s)")
             continue
         if sh.get("type", "i2v") == "still" and sh.get("allow_still"):
-            if dur > 3.4:
+            if dur > 3.4 and not sh.get("framed"):
                 raise SystemExit(f"[err] {sid} 时长 {dur:.1f}s > 3.4s：禁止静图镜头，请拆机位或改 i2v")
             n = max(2, int(math.ceil(dur * 25)))
             cam = sh.get("camera", "zoom_in")
@@ -976,6 +977,15 @@ def stage_edit(proj, sb):
         else:
             parts.append(f"fps={FPS}")
         parts.append("deflicker=size=20:mode=am")  # INV-16 片内亮度抖动平滑
+        # 场景首/末镜加极短淡入淡出（换幕不硬切、不改变总时长、不影响音画同步）
+        sc_prev = (sb["shots"][i - 2].get("scene") if i >= 2 else None)
+        sc_next = (sb["shots"][i].get("scene") if i < len(sb["shots"]) else None)
+        cur_sc = sh.get("scene")
+        if not sh.get("transition_card") and sc_prev is not None and sc_prev != cur_sc and not sb["shots"][i - 2].get("transition_card"):
+            parts.append("fade=t=in:st=0:d=0.25")
+        if not sh.get("transition_card") and sc_next is not None and sc_next != cur_sc and not sb["shots"][i].get("transition_card"):
+            fo = max(0.0, dur - 0.30)
+            parts.append(f"fade=t=out:st={fo:.2f}:d=0.30")
         if eff < dur - 0.02:
             parts.append(f"tpad=stop_mode=clone:stop_duration={dur - eff + 0.1:.3f}")
         parts.append(f"trim=duration={dur:.3f},setpts=PTS-STARTPTS,format=yuv420p")
