@@ -28,6 +28,9 @@ OUT_W, OUT_H = 1280, 720
 CLIP_MIN = float(os.environ.get("KEYFRAME_CLIP_MIN", "0.75"))
 
 
+CN_STRENGTH = float(os.environ.get("KEYFRAME_CN_STRENGTH", "0.5"))  # ControlNet-depth 强度：0.45~0.55（>0.7 人物会变雕塑）
+
+
 def _log(m):
     print(f"[keyframes {time.strftime('%H:%M:%S')}] {m}", flush=True)
 
@@ -414,7 +417,8 @@ def build_keyframe_workflow(shot, bible, ep_dir, loras, ref_path, ref_weight,
     # --- 可选 ControlNet ---
     control_meta = None
     if control:
-        ctype, cpath = control
+        ctype, cpath = control[0], control[1]
+        cstr = float(control[2]) if len(control) > 2 else CN_STRENGTH
         cn_name = dc.resolve_controlnet(ctype)
         cnl = nid()
         wf[cnl] = {"class_type": "ControlNetLoader", "inputs": {"control_net_name": cn_name}}
@@ -425,10 +429,10 @@ def build_keyframe_workflow(shot, bible, ep_dir, loras, ref_path, ref_weight,
         wf[cna] = {"class_type": "ControlNetApplyAdvanced",
                    "inputs": {"positive": pos_ref, "negative": neg_ref,
                               "control_net": [cnl, 0], "image": [cli, 0],
-                              "strength": 0.6, "start_percent": 0.0, "end_percent": 0.85,
+                              "strength": cstr, "start_percent": 0.0, "end_percent": 0.85,
                               "vae": vae}}
         pos_ref, neg_ref = [cna, 0], [cna, 1]
-        control_meta = {"type": ctype, "image": str(cpath), "model": cn_name, "strength": 0.6}
+        control_meta = {"type": ctype, "image": str(cpath), "model": cn_name, "strength": cstr}
 
     # --- img2img：从场景板裁切的 16:9 底图 + VAEEncode ---
     init_upload = _upload(init_img_path, "init")
@@ -531,7 +535,10 @@ def run(target, bible_arg=None, only="", force=False, seed=20261215,
             cpath = sh["control"].get("image") or sh["control"].get("path")
             if ctype and cpath:
                 cp = Path(cpath) if Path(cpath).is_absolute() else (ep_dir / cpath)
-                ctrl = [ctype, str(cp)]
+                ctrl = [ctype, str(cp), float(sh.get("cn_strength", CN_STRENGTH))]
+        # 特写镜不上 depth（粗灰模会被 SDXL 当雕塑）；只保留 FaceID/参考图
+        if ctrl and ctrl[0] == "depth" and (sh.get("depth_skip") or str(sh.get("shot_size") or "") in ("近", "特")):
+            ctrl = None
 
         t0 = time.time()
         results = {}
@@ -743,7 +750,7 @@ def main():
         cp = Path(cimg)
         if not cp.is_file():
             raise SystemExit(f"--control 图片不存在: {cimg}")
-        ctrl = [ctype, str(cp.resolve())]
+        ctrl = [ctype, str(cp.resolve()), CN_STRENGTH]
     try:
         run(a.target, bible_arg=a.bible or None, only=a.only, force=a.force, seed=a.seed,
             cli_loras=a.lora, ref_override=a.ref, ref_weight=a.ref_weight, control=ctrl,

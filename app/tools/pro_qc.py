@@ -53,6 +53,35 @@ def _probe(path: Path) -> dict:
     }
 
 
+
+def _dup_frames(path: Path, w=32, h=18) -> dict:
+    """成片重复帧检测（拼接卡顿/冻结末帧）：小图灰度逐帧平均绝对差，<0.5 视为重复帧。"""
+    try:
+        p = subprocess.run([FFMPEG, "-v", "error", "-i", str(path),
+                            "-vf", f"scale={w}:{h}", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                           capture_output=True)
+        raw = p.stdout
+        fs = w * h
+        n = len(raw) // fs
+        if n < 2:
+            return {"frames": n, "dup": 0}
+        dup = 0
+        prev = raw[:fs]
+        for i in range(1, n):
+            cur = raw[i * fs:(i + 1) * fs]
+            tot = 0
+            cnt = 0
+            for j in range(0, fs, 4):
+                tot += abs(cur[j] - prev[j])
+                cnt += 1
+            if tot / max(cnt, 1) < 0.5:
+                dup += 1
+            prev = cur
+        return {"frames": n, "dup": dup}
+    except Exception as e:
+        return {"frames": 0, "dup": 0, "error": str(e)}
+
+
 def _shot_stability(path: Path, w=64, h=36, fps=2.0) -> dict:
     """抽 2fps 灰度小图，逐帧平均绝对差：中位数衡量运动强度，p95 衡量闪烁尖峰。"""
     try:

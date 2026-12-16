@@ -488,3 +488,43 @@ D:\APP\python\python.exe E:\AI\pipelines\autovideo\tools\blockout.py <项目>\bl
 - 根因：门框 primitive 的 z 写错，悬在院子中间。门框/门梁必须贴墙落地并与墙体相接。
 - `blockout.py` 新增 `check_floating()`：任何 `min.y>0.05` 且 ±0.05 内不接触其它 primitive 的 box/sphere 打印 `[warn] 悬空几何`，**有 warn 必须改几何再出图**。
 - 规范：门/窗/门框的 min.z 必须落在墙厚区间内（贴墙），立柱 min.y=0。
+
+---
+
+## ⑪ 导演化分镜（2026-12-16 新增，解决「剧情干瘪/拼接感」）
+
+**问题**：分镜只写「谁在干什么」→ 出图信息量不足、每镜空棚、动态照片、硬切拼接。
+**方案**：编译时/单独跑 `director_enrich.py`，给每镜补齐导演层，并共享 scene bible。
+
+### 每条镜必有的导演层字段
+- `environment`（≥3 条具体环境细节）/ `weather` / `sky` / `time_of_day` / `light_dir`
+- `layers{foreground,midground,background}`；`dynamic_elements`（≥1 动态次要元素）
+- `action{start,end}`（起幅→落幅两拍）；`expression{eyes,brows,mouth,breath}`
+- `camera{shot_size,angle,lens,move}`；`sound{ambience,sfx}`
+- 自动重写 `first_prompt`/`i2v_prompt`/`negative_extra`；保留 `original_first_prompt`/`original_i2v_prompt`
+- 顶层：`scene_bible`（每场景 location/architecture/props/weather/time_of_day/light_dir/ambience）+ `director_review`
+
+### 命令
+```bash
+# P6：编译后自动导演化（LLM 优先；无 key 用确定性模板）
+python app/tools/pro_script.py <ep_dir> --compile --strict --director-llm
+# 单独跑 / 本地 demo 风格 storyboard 也能跑
+python app/tools/director_enrich.py <ep_dir> --llm --strict
+# 可读分镜表：<ep>/out/director_storyboard.md
+```
+- LLM key：`DEEPSEEK_API_KEY`（或 `LLM_API_BASE/LLM_API_KEY/LLM_MODEL`，OpenAI 兼容）。
+- 无人驾驶也能用（`--director` 不加 `--llm`），但质量在 LLM 路径。
+
+### 3D 灰模自动生成
+```bash
+python app/tools/blockout_gen.py <ep_dir> --force   # 按 scene location 选模板(courtyard/room/stair/street)
+```
+- 机位由 `shot_size/angle` 推算；模板几何必须落地贴墙（`check_floating` 会拦截）。
+- 特写镜不挂 depth；`cn_strength` 默认 0.5。
+
+### 评审/QC
+- `director_review`：环境≥3 / 动态≥1 / 动作两拍 / 表情四要素 / 运镜四要素 / 同场景连续性 / 景别不全同 / 时长不全等；`--strict` 不过退出码 1。
+- `pro_qc.py` 新增：导演化分镜完整度、成片重复帧（应=0）、以及基础项。
+
+### 必读
+- **流水线全景（给完全不懂的人）**：`docs/guides/pipeline-mental-model.md` —— 10 步流水线、每步技术解决什么问题、踩坑手册、目录地图、本地/DSW 映射。

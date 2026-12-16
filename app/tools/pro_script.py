@@ -465,6 +465,10 @@ def main():
     ap.add_argument("--compile", action="store_true", help="script.json -> storyboard.json")
     ap.add_argument("--from-audio", action="store_true", help="audio/beats.json -> 回写分镜节奏")
     ap.add_argument("--strict", action="store_true", help="有告警即失败")
+    ap.add_argument("--director", action="store_true",
+                    help="编译后跑导演化分镜：补齐环境/动作/表情/运镜字段并重写提示词（离线确定性）")
+    ap.add_argument("--director-llm", action="store_true",
+                    help="导演化分镜用 LLM（DeepSeek/OpenAI 兼容）逐镜富化，需 API key")
     a = ap.parse_args()
     if not a.compile and not a.from_audio:
         a.compile = True
@@ -472,6 +476,13 @@ def main():
         compile_script(a.target, script_arg=a.script or None, strict=a.strict)
     if a.from_audio:
         reverse_from_audio(a.target)
+    if a.director or a.director_llm:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import director_enrich
+        ep_dir, sb_path = director_enrich.resolve_ep(a.target)
+        if not sb_path.is_file():
+            raise SystemExit(f"[pro_script] 导演化分镜缺少 storyboard: {sb_path}")
+        director_enrich.enrich(sb_path, use_llm=bool(a.director_llm), strict=a.strict)
 
 
 if __name__ == "__main__":

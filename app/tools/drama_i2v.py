@@ -85,7 +85,7 @@ def _snap(n, max_frames=121):
     return ((max_frames - 1) // 4) * 4 + 1
 
 
-def _frames_for(shots, shot, timeline, fps=24, default=81, max_frames=121):
+def _frames_for(shots, shot, timeline, fps=25, default=81, max_frames=121):
     if shot.get("frames"):
         return _snap(int(shot["frames"]), max_frames)
     # 任务书默认 720p 81 帧；若镜头很短(<=3.5s) 可用更少帧
@@ -119,7 +119,7 @@ def _download_video(item, dest):
     dc.fetch_output(item, tmp)
     subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", str(tmp),
                     "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16",
-                    "-pix_fmt", "yuv420p", "-r", "24", str(dest)], check=True)
+                    "-pix_fmt", "yuv420p", "-r", "25", str(dest)], check=True)
     try:
         tmp.unlink()
     except Exception:
@@ -246,12 +246,12 @@ def run(storyboard_path, only="", force=False, candidates=None, frames_override=
             cand_meta.append({
                 "candidate": k, "file": f"shots/{sid}/{dest.name}", "seed": seed,
                 "engine": engine_used, "fallback": fallback, "error": err,
-                "elapsed_s": round(el, 1), "frames": frames, "fps": 24,
+                "elapsed_s": round(el, 1), "frames": frames, "fps": 25,
                 "size": [w, h], "steps": steps, "cfg": cfg,
             })
         cm = {
             "shot_id": sid, "scene": shot.get("scene"), "mode": mode,
-            "prompt": prompt, "negative": neg, "frames": frames, "fps": 24,
+            "prompt": prompt, "negative": neg, "frames": frames, "fps": 25,
             "size": [w, h], "steps": steps, "cfg": cfg,
             "start_image": str(start_img.relative_to(ep_dir)),
             "chained_from": chained_from, "candidates": cand_meta,
@@ -262,7 +262,7 @@ def run(storyboard_path, only="", force=False, candidates=None, frames_override=
         shot["clip"] = f"shots/{sid}/clip_c1.mp4"
         shot["clips"] = [x["file"] for x in cand_meta]
         shot["clip_frames"] = frames
-        shot["clip_fps"] = 24
+        shot["clip_fps"] = 25
         shot["clip_engine"] = cand_meta[0]["engine"]
         shot["i2v_elapsed_s"] = cand_meta[0]["elapsed_s"]
         sb_path.write_text(json.dumps(sb, ensure_ascii=False, indent=2), encoding="utf-8")

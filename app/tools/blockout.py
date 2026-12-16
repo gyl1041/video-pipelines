@@ -128,8 +128,10 @@ def check_floating(prims, tol=0.05):
     warn = []
 
     def overlaps(a, b, pad=tol):
-        return (a[0] <= b[3] + pad and a[3] >= b[0] - pad and
-                a[2] <= b[5] + pad and a[5] >= b[2] - pad)
+        # a/b = (x0, x1, y0, y1, z0, z1)
+        return (a[0] <= b[1] + pad and a[1] >= b[0] - pad and
+                a[2] <= b[3] + pad and a[3] >= b[2] - pad and
+                a[4] <= b[5] + pad and a[5] >= b[4] - pad)
 
     for i, p in enumerate(prims):
         if p["type"] == "box":

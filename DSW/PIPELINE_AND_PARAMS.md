@@ -303,3 +303,18 @@ out/{final.mp4, audio/, qc-report.md, masks/, gens/}
   - 口型镜不做慢放（声画同步优先）；片段短于时隙先由 lipsync 阶段用 `apad -t <duration>` 把音频补到整镜时隙，剪辑端 `tpad clone` 只作 ≤2 帧兜底。
 - **口型 `app/tools/lipsync.py`（DSW 待实现）**：LatentSync 输出长度=音频长度，比时隙短 ~0.5s 会造成切点冻结卡顿 → 推理前把音频补到 shot `duration`。
 - 任务说明与验证清单：`DSW/CLAUDE_TASK_2026-12-16_3d-edit-fix.md`。
+
+---
+
+## 8. 2026-12-16 导演化分镜（P0）与流水线全景
+
+- **导演化分镜**：`app/tools/director_enrich.py`（`pro_script.py --director / --director-llm` 编译后自动跑）
+  - 每镜新增：`environment(≥3)`、`weather/sky/time_of_day/light_dir`、`layers{fg,mid,bg}`、`action{start,end}`、`expression{eyes,brows,mouth,breath}`、`camera{shot_size,angle,lens,move}`、`dynamic_elements(≥1)`、`sound{ambience,sfx}`、`negative_extra`；重写 `first_prompt`/`i2v_prompt`，保留 `original_first_prompt`/`original_i2v_prompt`。
+  - 顶层：`scene_bible`（每场景不变量）与 `director_review`（满分 100，严格模式不过退出码 1）；可读分镜 `out/director_storyboard.md`。
+  - LLM：`DEEPSEEK_API_KEY` 或 `LLM_API_BASE/LLM_API_KEY/LLM_MODEL`（OpenAI 兼容）；无 key 走确定性模板。
+- **3D 灰模生成**：`app/tools/blockout_gen.py <ep> --force`（按 scene location 选模板 courtyard/room/stair/street；按 shot_size/angle 推机位；悬空自检）。
+- **关键帧**：`make_keyframes.py` 支持 `cn_strength`（默认 0.5，env `KEYFRAME_CN_STRENGTH`）；特写（近/特）或 `depth_skip` 跳过 depth。
+- **i2v**：`drama_i2v.py` 统一 25fps（帧数 `ceil(dur*25)`→4n+1，≤121）；DSW 用 Wan2.2 A14B，本地为 TI2V-5B。
+- **QC**：`pro_qc.py` 新增「导演化分镜完整度」「成片重复帧(应为0)」。
+- **新人必读**：`docs/guides/pipeline-mental-model.md`（全景流水线 + 技术选型原因 + 踩坑手册 + 目录地图 + 本地/DSW 映射）。
+- 任务说明：`DSW/CLAUDE_TASK_2026-12-16_director-layer.md`。

@@ -199,3 +199,5 @@ $PY app/tools/pro_qc.py <ep_dir>/storyboard.json --strict
 - 详细命令：`docs/pipelines/P6-jimeng-pro.md`；改造记录：`docs/guides/pro-short-video-pipeline.md`。
 - 部署/模型/参数：`DSW/README.md`、`DSW/MODELS.md`、`DSW/PIPELINE_AND_PARAMS.md`。
 - 技能：`docs/skills/video-shortdrama.md`（已改为 P6 唯一流程）。
+
+- 流水线全景（新人必读，技术为什么这么选 + 踩坑手册）：`docs/guides/pipeline-mental-model.md`
