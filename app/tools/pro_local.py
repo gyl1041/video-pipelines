@@ -302,7 +302,8 @@ def _tighten_dialogue(sb):
         nx = shots[i + 1]
         if not nx.get("dialogue") or nx.get("scene") != sh.get("scene"):
             continue
-        if sh.get("beat_hold"):
+        # 剧情需要的停顿（潜伏/氛围/反应）不算技术空白：shot 上标 beat_hold 或 story_gap（写原因）
+        if sh.get("beat_hold") or sh.get("story_gap") or nx.get("beat_hold") or nx.get("story_gap"):
             continue
         post = float(sh.get("beat_after", 0.55))
         pre_next = float(nx.get("beat_before", 0.0))

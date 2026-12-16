@@ -227,17 +227,19 @@ def main():
             cross_bad.append(f"{s1}->{s2}:{a2-a1:+.1f}")
     add("INV-16c", "跨场景亮度跳变≤18", not cross_bad, f"cross={cross_bad}")
 
-    # ---- INV-24 同场连续对话空白 ≤0.45s
+    # ---- INV-24 同场连续对话「技术空白」≤0.45s（剧情停顿标 beat_hold/story_gap，不算缺陷）
     gap_bad2 = []
     for i, (s1, s2) in enumerate(zip(shots, shots[1:])):
         if s1.get("dialogue") and s2.get("dialogue") and s1.get("scene") == s2.get("scene"):
+            if s1.get("beat_hold") or s1.get("story_gap") or s2.get("beat_hold") or s2.get("story_gap"):
+                continue
             d1 = float(s1.get("dur") or 0); sp1 = float(s1.get("speech") or 0)
             va1 = float(s1.get("voice_at", 0.0 if s1.get("lipsync") else 0.12))
             va2 = float(s2.get("voice_at", 0.0 if s2.get("lipsync") else 0.12))
             gap = (d1 - (va1 + sp1)) + va2
             if gap > 0.45:
                 gap_bad2.append(f"{s1.get('id')}->{s2.get('id')}:{gap:.2f}s")
-    add("INV-24", "同场对话空白≤0.45s", not gap_bad2, f"gaps={gap_bad2}")
+    add("INV-24", "同场对话技术空白≤0.45s(剧情停顿beat_hold除外)", not gap_bad2, f"gaps={gap_bad2}")
 
     # ---- INV-26 内心话不配口型
     inner_bad = [s.get("id") for s in shots

@@ -51,3 +51,10 @@ story design 每场必须产出：
 - INV-26 内心话 lipsync=false
 - INV-08 换场景必须有桥接（转场卡或 bridge 镜），禁止硬切
 - 另：`pro_local` 已改 minterpolate=blend → mci、zoompan settle 去 sin 往返、对话镜 i2v 稳定性 prompt、内心话音效
+
+
+## INV-24b 沉默/空白必须服务于剧情（2026-12-16 补充）
+- 对话空白不是错误；**技术性空白**（拼接/每句一镜留 pad 造成的中断）才是错误。
+- 剧情需要的停顿（夜间潜伏、对峙沉默、反应、环境展示）→ 在 shot 上标 `beat_hold: true` + `story_gap: "原因"`；此时 INV-24 不收紧、_tighten_dialogue 也不压时长。
+- 无台词镜必须有「动作 + 环境/事件声」，不是空镜摆拍，也必须有剧作目的（交代/压迫/转场）。
+- 判断标准：这段空白/沉默在剧本里说不说得通？说不通就是技术缺陷。
