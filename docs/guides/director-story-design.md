@@ -58,3 +58,19 @@ story design 每场必须产出：
 - 剧情需要的停顿（夜间潜伏、对峙沉默、反应、环境展示）→ 在 shot 上标 `beat_hold: true` + `story_gap: "原因"`；此时 INV-24 不收紧、_tighten_dialogue 也不压时长。
 - 无台词镜必须有「动作 + 环境/事件声」，不是空镜摆拍，也必须有剧作目的（交代/压迫/转场）。
 - 判断标准：这段空白/沉默在剧本里说不说得通？说不通就是技术缺陷。
+
+
+## 导演复检门（director_review.py，2026-12-16 固化）
+流水线顺序：`blockout → review → tts → stills → i2v → lipsync → edit → qc → gate`；review FAIL 不进下一步。
+检查项：
+- DR-01 场景圣经完整（location/time/weather/光线/陈设/声音）
+- DR-02 镜头时间/天气与场景一致
+- DR-03 每镜导演字段完整（environment / layers 三层 / action / expression / camera / dynamic_elements / sound）
+- DR-04 对话镜有明确动作/微动作（动作服务台词）
+- DR-05 无旁白
+- DR-06 换场景必须有桥接镜/转场卡
+- DR-07 内心话 lipsync=false
+- DR-08 镜头语言：每场景别≥2 种、每场≥1 个运动镜头、不连续 3 镜同景别
+- DR-09 时长有长短节奏（同场不得全部等长）
+- DR-10 每镜有提示词；DR-10b 同场时间/光线词不冲突
+- DR-11 3D 灰模：有 primitives、无悬空、非卡片镜有 depth 图（缺 blockout 标 warn）

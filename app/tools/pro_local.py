@@ -1034,7 +1034,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("proj")
     ap.add_argument("--stage", default="all",
-                    choices=["all", "blockout", "tts", "stills", "i2v", "lipsync", "edit", "qc", "gate"])
+                    choices=["all", "blockout", "review", "tts", "stills", "i2v", "lipsync", "edit", "qc", "gate"])
     ap.add_argument("--only", default="")
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args()
@@ -1043,12 +1043,17 @@ def main():
         raise SystemExit(f"[err] 找不到 {proj/'storyboard.json'}")
     sb = load_sb(proj)
     only = {int(x) for x in args.only.split(",") if x.strip().isdigit()}
-    stages = ["blockout", "tts", "stills", "i2v", "lipsync", "edit", "qc", "gate"] if args.stage == "all" else [args.stage]
+    stages = ["blockout", "review", "tts", "stills", "i2v", "lipsync", "edit", "qc", "gate"] if args.stage == "all" else [args.stage]
     for st in stages:
         t0 = time.time()
         log(f"===== STAGE {st} =====")
         if st == "blockout":
             stage_blockout(proj, sb, only, args.force)
+        elif st == "review":
+            r = run([PY, str(TOOLS / "director_review.py"), str(proj)], check=False)
+            if r.returncode != 0:
+                log("[review] FAIL — 导演/叙事复检未过，先改分镜（见 out/director_review_report.md）")
+                sys.exit(1)
         elif st == "tts":
             stage_tts(proj, sb, only, args.force)
         elif st == "stills":

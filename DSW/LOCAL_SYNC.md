@@ -1,7 +1,7 @@
 # 本地 ↔ DSW 同步规范（LOCAL_SYNC）
 
 > 2026-12-16 定稿：**本地 Windows 流水线是最新、最正确的唯一版本**。
-> - `app/tools/` = 本地 `E:\AI\pipelines\autovideo\tools` 的逐字节镜像（53 个文件，md5 一致；每次本地更新后提交到 git）。
+> - `app/tools/` = 本地 `E:\AI\pipelines\autovideo\tools` 的逐字节镜像（54 个文件，md5 一致；每次本地更新后提交到 git）。
 > - `DSW/tools/` = DSW 服务器侧独有工具，单独成模块；不得与 app/tools 混放。
 >
 > **DSW 更新流程**：
@@ -32,6 +32,7 @@
 | cleanup_disk.py | 7333 | 42b8a27fe0 |
 | conform.py | 3667 | 6efcec9f29 |
 | director_enrich.py | 33103 | f8eb6be32d |
+| director_review.py | 9589 | 850288f429 |
 | drama_anime.py | 13589 | 541cd18952 |
 | drama_edit.py | 11173 | e343e3fcd0 |
 | drama_qc.py | 6498 | b5327b5146 |
@@ -51,7 +52,7 @@
 | novel_close.py | 2239 | 9f6d881582 |
 | preview_compare.py | 2848 | 7a529c3177 |
 | preview_sample.py | 2159 | 5789fa0bbd |
-| pro_local.py | 51096 | 106e07cd85 |
+| pro_local.py | 51418 | e807cbef7d |
 | prompt_builder.py | 16378 | f417a3fa44 |
 | prompt_templates.json | 6488 | dea05c5af4 |
 | qc.py | 3622 | 7ca152e2f1 |
