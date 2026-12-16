@@ -851,7 +851,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("proj")
     ap.add_argument("--stage", default="all",
-                    choices=["all", "blockout", "tts", "stills", "i2v", "lipsync", "edit", "qc"])
+                    choices=["all", "blockout", "tts", "stills", "i2v", "lipsync", "edit", "qc", "gate"])
     ap.add_argument("--only", default="")
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args()
@@ -860,7 +860,7 @@ def main():
         raise SystemExit(f"[err] 找不到 {proj/'storyboard.json'}")
     sb = load_sb(proj)
     only = {int(x) for x in args.only.split(",") if x.strip().isdigit()}
-    stages = ["blockout", "tts", "stills", "i2v", "lipsync", "edit", "qc"] if args.stage == "all" else [args.stage]
+    stages = ["blockout", "tts", "stills", "i2v", "lipsync", "edit", "qc", "gate"] if args.stage == "all" else [args.stage]
     for st in stages:
         t0 = time.time()
         log(f"===== STAGE {st} =====")
@@ -882,6 +882,11 @@ def main():
         elif st == "qc":
             sb = load_sb(proj)
             stage_qc(proj, sb)
+        elif st == "gate":
+            r = run([PY, str(TOOLS / "regression_gate.py"), str(proj)], check=False)
+            if r.returncode != 0:
+                log("[gate] FAIL — 拒出片（见 out/regression_report.md）")
+                sys.exit(1)
         log(f"===== {st} done {time.time()-t0:.0f}s =====")
 
 

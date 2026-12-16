@@ -1,19 +1,17 @@
 # 本地 ↔ DSW 同步规范（LOCAL_SYNC）
 
 > 2026-12-16 定稿：**本地 Windows 流水线是最新、最正确的唯一版本**。
-> - pp/tools/ = 本地 E:\\AI\\pipelines\\autovideo\\tools 的逐字节镜像（52 个文件，md5 一致；每次本地更新后提交到 git）。
-> - DSW/tools/ = DSW 服务器侧独有工具，单独成模块；不得与 app/tools 混放。
+> - `app/tools/` = 本地 `E:\AI\pipelines\autovideo\tools` 的逐字节镜像（53 个文件，md5 一致；每次本地更新后提交到 git）。
+> - `DSW/tools/` = DSW 服务器侧独有工具，单独成模块；不得与 app/tools 混放。
 >
 > **DSW 更新流程**：
-> 1. cd /mnt/workspace && git clone https://github.com/gyl1041/video-pipelines.git av（已有则 git pull）。
-> 2. DSW 只用 pp/tools/（与本地一致的最新脚本）+ DSW/tools/（DSW 独有：pro_* / cinema-v2 / edit / seedance_prompt 等云端流程）。
-> 3. 禁止 DSW 直接改 pp/tools/ 并提交；如需改，开 issue/PR 或写进 DSW/tools 或提交补丁给本地合并。改完在 PR 说明影响哪些 INV 条目。
-> 4. 每次 pull 后校验 md5 与本文件清单一致（python -c 或 certutil -hashfile / md5sum）。
-> 5. 本地改动后，如影响 DSW 使用（路径/参数/依赖/模型），同步更新 DSW/*.md 与本文件。
+> 1. `cd /mnt/workspace && git clone https://github.com/gyl1041/video-pipelines.git av`（已有则 `git pull`）。
+> 2. DSW 只用 `app/tools/`（与本地一致的最新脚本）+ `DSW/tools/`（DSW 独有：pro_* / cinema-v2 / edit / seedance_prompt 等云端流程）。
+> 3. 禁止 DSW 直接改 `app/tools/` 并提交；如需改，开 issue/PR 或写进 `DSW/tools/` 或提交补丁给本地合并。
+> 4. 每次 pull 后校验 md5 与本文件清单一致。
+> 5. 本地改动后如影响 DSW，同步更新 `DSW/*.md` 与本文件。
 >
-> 工具归属：
-> - app/tools（本地主干，52 个）：见下表。
-> - DSW/tools（DSW 独有，23 个）：asset_route.py, blockout_gen.py, check_cast.py, check_motion.py, check_scene_consistency.py, cinema_prep.py, cinema_stills.py, drama_comfy.py, drama_i2v.py, drama_metrics.py, dynamic_comic.py, edit.py, make_depth.py, make_pose.py, normalize_clips.py, paths.py, pro_audio.py, pro_canvas.py, pro_qc.py, pro_script.py, pro_template.py, seedance_prompt.py, train_lora.sh
+> 门禁：本地 `pro_local.py --stage all` 末段自动跑 `regression_gate.py`（不变量台账 `notes/pipeline-invariants.md`），FAIL 退出码 1 拒出片。
 
 ## app/tools 清单（size / md5 前10位）
 
@@ -53,11 +51,12 @@
 | novel_close.py | 2239 | 9f6d881582 |
 | preview_compare.py | 2848 | 7a529c3177 |
 | preview_sample.py | 2159 | 5789fa0bbd |
-| pro_local.py | 40872 | 70c82e11a0 |
+| pro_local.py | 41150 | 3ef062f810 |
 | prompt_builder.py | 16378 | f417a3fa44 |
 | prompt_templates.json | 6488 | dea05c5af4 |
 | qc.py | 3622 | 7ca152e2f1 |
 | qc_auto.py | 10915 | be049e1632 |
+| regression_gate.py | 12156 | 2945a64ed7 |
 | scene_plates.py | 5189 | 8224e43ee0 |
 | sd_charref.py | 7021 | c62a67f586 |
 | sd_gen.py | 19774 | c1f362a5a5 |
