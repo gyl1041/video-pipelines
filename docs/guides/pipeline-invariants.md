@@ -77,3 +77,10 @@
 - DR-09 时长有长短节奏（同场不得全部等长）
 - DR-10 每镜有提示词；DR-10b 同场时间/光线词不冲突
 - DR-11 3D 灰模：有 primitives、无悬空、非卡片镜有 depth 图（缺 blockout 标 warn）
+
+
+## 多场景 3D 灰模（2026-12-16 固化）
+- 灰模按**场景**存：`<proj>/blockout/<scene>.json`（每个场景一份：primitives + canopy + sun + cameras{sid:...}）。
+- `stage_blockout` 自动按 shot.scene 分组跑对应场景的灰模；**回到出现过的场景 = 复用同一份 <scene>.json**，空间/光照/陈设完全一致（不是重算）。
+- 兼容旧单文件 `<proj>/blockout.json`（只适合单场景）；多场景缺某场灰模 → 复检 DR-11 FAIL。
+- 同一场景多次出现仍共用同一灰模文件，不能每个镜头单开。

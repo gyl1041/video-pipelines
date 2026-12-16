@@ -102,16 +102,42 @@ def sidx(shot, i):
 
 # ---------------------------------------------------------------- 3D blockout
 def stage_blockout(proj, sb, only, force):
-    bo = proj / "blockout.json"
-    if not bo.exists():
-        log("无 blockout.json → 跳过灰模")
-        return
+    """多场景 3D 灰模：`<proj>/blockout/<scene>.json` 每场一份（同场跨镜复用同一几何/光照 → 回场一致）。
+    兼容旧单文件 `<proj>/blockout.json`。"""
     out = proj / "blockout"
-    a = ["--out", str(out)]
-    if only:
-        a += ["--only", ",".join(f"s{x:02d}" for x in sorted(only))]
-    run([PY, str(TOOLS / "blockout.py"), str(bo), *a])
-    # 把每镜 depth / light（若有）写进 storyboard 对应镜头
+    bdir = out
+    scenes = {}
+    for i, sh in enumerate(sb["shots"], 1):
+        if sh.get("transition_card"):
+            continue
+        sc = sh.get("scene") or "scene_01"
+        scenes.setdefault(sc, []).append(sh.get("id") or f"s{i:02d}")
+    only_ids = {f"s{x:02d}" for x in sorted(only)} if only else None
+    jobs = []
+    single = proj / "blockout.json"
+    if bdir.is_dir() and any(bdir.glob("*.json")):
+        covered = set()
+        for sc, sids in scenes.items():
+            sp = bdir / f"{sc}.json"
+            if sp.exists():
+                jobs.append((sp, sids)); covered.update(sids)
+        if single.exists():
+            rest = [s for sids in scenes.values() for s in sids if s not in covered]
+            if rest:
+                jobs.append((single, rest))
+    elif single.exists():
+        jobs.append((single, [s for sids in scenes.values() for s in sids]))
+    if not jobs:
+        log("无 blockout 配置（blockout/<scene>.json 或 blockout.json），跳过灰模")
+        return
+    for sp, sids in jobs:
+        sel = [s for s in sids if (only_ids is None or s in only_ids)]
+        if not sel:
+            continue
+        a = ["--out", str(out), "--only", ",".join(sel)]
+        log(f"灰模 {sp.name} -> {len(sel)} 镜")
+        run([PY, str(TOOLS / "blockout.py"), str(sp), *a])
+    # 把 depth / light 路径写回 storyboard
     for i, sh in enumerate(sb["shots"], 1):
         sid = sidx(sh, i)
         dp = out / f"depth-{sid}.png"

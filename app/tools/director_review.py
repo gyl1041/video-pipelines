@@ -178,9 +178,21 @@ def main():
 
     # ---- DR-11 3D 灰模 / depth
     bo = proj / "blockout.json"
+    bdir = proj / "blockout"
+    scene_specs = {sc: (bdir / f"{sc}.json") for sc in scenes}
+    has_any_scene_spec = any(sp.exists() for sp in scene_specs.values())
+    miss_sp = [sc for sc, sp in scene_specs.items() if not sp.exists()]
     bo_ok = True
     info = "no blockout.json"
-    if bo.exists():
+    if miss_sp and has_any_scene_spec:
+        bo_ok = False
+        info = f"缺场景灰模={miss_sp}（应 blockout/<scene>.json）"
+        add("DR-11", "3D 灰模/深度图(悬空校验/每镜 depth)", False, info)
+    if miss_sp and not has_any_scene_spec and not bo.exists() and len(scenes) > 1:
+        add("DR-11", "3D 灰模/深度图(悬空校验/每镜 depth)", False,
+            f"多场景({scenes})但无 blockout/<scene>.json，回场无法保持空间一致")
+        bo = None
+    if bo is not None and bo.exists():
         try:
             import blockout as bk
             data = json.loads(bo.read_text(encoding="utf-8"))
@@ -200,9 +212,10 @@ def main():
         except Exception as e:
             bo_ok = False
             info = f"err:{e}"
-    else:
+    elif bo is not None:
         info = "warn: no blockout.json (室外/多人场景应补 3D 灰模)"
-    add("DR-11", "3D 灰模/深度图(悬空校验/每镜 depth)", bo_ok, info)
+    if not any(c["id"] == "DR-11" for c in checks):
+        add("DR-11", "3D 灰模/深度图(悬空校验/每镜 depth)", bo_ok, info)
 
     fails = [c for c in checks if c["status"] == "FAIL"]
     ok = not fails
