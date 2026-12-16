@@ -24,7 +24,9 @@ FFPROBE = os.environ.get("FFPROBE", r"E:\ffmpeg-5.1.2-essentials_build\bin\ffpro
 
 # 阈值（可用环境变量覆盖）
 TH_LUMA_JUMP = float(os.environ.get("GATE_LUMA_JUMP", 8.0))     # 相邻镜 YAVG 差
-TH_LUMA_INTRA = float(os.environ.get("GATE_LUMA_INTRA", 12.0))  # 片内 YAVG 波动(max-min)；含缓慢运镜的自然亮度漂移
+TH_LUMA_INTRA = float(os.environ.get("GATE_LUMA_INTRA", 12.0))  # 兼容保留
+TH_FLICKER_MEAN = float(os.environ.get("GATE_FLICKER_MEAN", 1.2))  # 片内逐帧亮度抖动均值上限
+TH_FLICKER_MAX = float(os.environ.get("GATE_FLICKER_MAX", 8.0))    # 片内单帧亮度跳变上限
 TH_GAP_RMS_DB = float(os.environ.get("GATE_GAP_RMS_DB", -46.0))  # 人声间隙底噪 RMS 下限
 GAP_DB = float(os.environ.get("GATE_GAP_RMS_DB", -46.0))
 
@@ -166,8 +168,12 @@ def main():
         if vals:
             avg = sum(vals) / len(vals); rng = max(vals) - min(vals)
             shot_avgs.append((sid, avg, rng))
-            if rng > TH_LUMA_INTRA:
-                intra_bad.append(f"{sid}:range={rng:.1f}")
+            # 闪烁 = 逐帧高频抖动（mean|ΔY| 大）；缓慢运镜导致的整体漂移不算
+            if len(vals) > 2:
+                df = [abs(vals[k] - vals[k - 1]) for k in range(1, len(vals))]
+                md = sum(df) / len(df); mx = max(df)
+                if md > TH_FLICKER_MEAN or mx > TH_FLICKER_MAX:
+                    intra_bad.append(f"{sid}:meanΔ={md:.2f},maxΔ={mx:.1f}")
     scene_of = {s.get("id"): (s.get("scene") or "scene_01") for s in shots}
     for (s1, a1, _), (s2, a2, _) in zip(shot_avgs, shot_avgs[1:]):
         # 同场内的相邻镜亮度必须一致；跨场景跳变是正常转场，不判罚
@@ -293,8 +299,9 @@ def main():
 
     # ---- INV-14 节拍时长（不得全是 TTS+0.5）
     same = [s for s in shots if s.get("speech") and abs(float(s.get("dur", 0)) - float(s["speech"]) - 0.5) < 0.12]
-    add("INV-14", "镜头时长由节拍决定(非全部TTS+0.5)", len(same) < max(1, len(shots) - 1),
-        f"{len(same)}/{len(shots)} shots dur==speech+0.5")
+    n_sp = len([s for s in shots if s.get("speech")])
+    add("INV-14", "镜头时长由节拍决定(非全部TTS+0.5)", len(same) < max(1, n_sp),
+        f"{len(same)}/{n_sp} speech-shots dur==speech+0.5")
 
     # ---- 风格/角色约束（提示词层：至少不出现日系脸等禁令；仅提示）
     # 汇总

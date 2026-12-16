@@ -334,8 +334,8 @@ def _tighten_dialogue(sb):
         post = float(sh.get("beat_after", 0.55))
         pre_next = float(nx.get("beat_before", 0.0))
         gap = post + pre_next
-        if gap > 0.4:
-            cut = gap - 0.4
+        if gap > 0.25:
+            cut = gap - 0.25
             sh["dur"] = round(max(1.0, float(sh["dur"]) - cut), 3)
             sh["beat_after"] = round(max(0.0, post - cut), 3)
             if pre_next > 0 and sh["beat_after"] == 0.0:
@@ -926,9 +926,9 @@ def _match_exposure(proj, sb, norm_files):
         if scene_of.get(s1) == scene_of.get(s2):
             continue
         d = pred.get(s2, 0) - pred.get(s1, 0)
-        if abs(d) <= 18.0:
+        if abs(d) <= 15.0:
             continue
-        adj = -(d - (18.0 if d > 0 else -18.0)) / 255.0 * 1.05
+        adj = -(d - (15.0 if d > 0 else -15.0)) / 255.0 * 1.05
         adj = max(-0.12, min(0.12, adj))
         nf = proj / "clips" / f"norm-{s2}.mp4"
         tmp = proj / "clips" / f"norm-{s2}.xsc.mp4"
@@ -996,6 +996,31 @@ def stage_edit(proj, sb):
             run([FFMPEG, "-y", "-loglevel", "error", "-i", str(src), "-an", "-vf", vf,
                  "-t", f"{dur:.3f}", "-c:v", "libx264", "-crf", "19", "-preset", "medium", str(nfile)])
         norm_files.append(nfile)
+    # 精确帧数校验：把每镜 norm 裁/补到 round(dur*25) 帧，避免累积漂移导致跨镜串帧（明暗闪动）
+    FPSI = 25
+    for i, (sh, nf) in enumerate(zip(sb["shots"], norm_files), 1):
+        want = int(round(float(sh["dur"]) * FPSI))
+        cur = probe_video(nf)
+        # probe_video frames 字段可能为 0，用 ffprobe 数帧更稳
+        r = subprocess.run([FFPROBE, "-v", "error", "-count_frames", "-select_streams", "v:0",
+                            "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", str(nf)],
+                           capture_output=True, text=True)
+        try:
+            got = int(r.stdout.strip().split(",")[0])
+        except Exception:
+            got = 0
+        if got != want and want > 0:
+            tmpf = nf.with_suffix(".exact.mp4")
+            if got > want:
+                vf2 = f"trim=end_frame={want},setpts=PTS-STARTPTS"
+            else:
+                vf2 = f"tpad=stop_mode=clone:stop_duration={max(0.04,(want-got)/FPSI+0.05):.3f},trim=end_frame={want},setpts=PTS-STARTPTS"
+            run([FFMPEG, "-y", "-loglevel", "error", "-i", str(nf), "-vf", vf2 + ",format=yuv420p",
+                 "-c:v", "libx264", "-crf", "19", "-preset", "medium", "-r", str(FPSI), str(tmpf)])
+            try:
+                tmpf.replace(nf)
+            except Exception:
+                run([FFMPEG, "-y", "-loglevel", "error", "-i", str(tmpf), "-c", "copy", str(nf)])
     _match_exposure(proj, sb, norm_files)
     save_sb(proj, sb)
     # concat
@@ -1076,8 +1101,8 @@ def main():
         if st == "blockout":
             stage_blockout(proj, sb, only, args.force)
         elif st == "review":
-            r = run([PY, str(TOOLS / "director_review.py"), str(proj)], check=False)
-            if r.returncode != 0:
+            rc = run([PY, str(TOOLS / "director_review.py"), str(proj)], check=False)
+            if int(rc) != 0:
                 log("[review] FAIL — 导演/叙事复检未过，先改分镜（见 out/director_review_report.md）")
                 sys.exit(1)
         elif st == "tts":
@@ -1097,8 +1122,8 @@ def main():
             sb = load_sb(proj)
             stage_qc(proj, sb)
         elif st == "gate":
-            r = run([PY, str(TOOLS / "regression_gate.py"), str(proj)], check=False)
-            if r.returncode != 0:
+            rc = run([PY, str(TOOLS / "regression_gate.py"), str(proj)], check=False)
+            if int(rc) != 0:
                 log("[gate] FAIL — 拒出片（见 out/regression_report.md）")
                 sys.exit(1)
         log(f"===== {st} done {time.time()-t0:.0f}s =====")

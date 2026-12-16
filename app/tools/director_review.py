@@ -36,9 +36,10 @@ def _has(v):
 
 def _size_of(sh):
     c = sh.get("camera") or {}
-    s = str((c.get("size") if isinstance(c, dict) else "") or sh.get("shot_size") or sh.get("size") or sh.get("lens") or "")
-    for k in ("大特写", "特写", "近景", "中近", "中景", "全景", "远景", "establishing", "extreme close", "close", "medium", "wide", "full"):
-        if k.lower() in s.lower():
+    s = str(sh.get("shot_size") or (c.get("size") if isinstance(c, dict) else "") or sh.get("size") or "")
+    sl = s.lower()
+    for k in ("大特写", "特写", "近景", "中近", "中景", "全景", "远景", "extreme close", "medium close", "medium-close", "close-up", "close", "medium", "wide", "full", "establishing"):
+        if k.lower() in sl:
             return k.lower()
     return s[:12]
 
@@ -213,7 +214,11 @@ def main():
             bo_ok = False
             info = f"err:{e}"
     elif bo is not None:
-        info = "warn: no blockout.json (室外/多人场景应补 3D 灰模)"
+        if has_any_scene_spec:
+            info = f"scene specs={sorted(scene_specs)}"
+        else:
+            info = "warn: no blockout (室外/多人场景应补 3D 灰模)"
+            bo_ok = False
     if not any(c["id"] == "DR-11" for c in checks):
         add("DR-11", "3D 灰模/深度图(悬空校验/每镜 depth)", bo_ok, info)
 
