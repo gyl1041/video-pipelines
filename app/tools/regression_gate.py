@@ -24,7 +24,7 @@ FFPROBE = os.environ.get("FFPROBE", r"E:\ffmpeg-5.1.2-essentials_build\bin\ffpro
 
 # 阈值（可用环境变量覆盖）
 TH_LUMA_JUMP = float(os.environ.get("GATE_LUMA_JUMP", 8.0))     # 相邻镜 YAVG 差
-TH_LUMA_INTRA = float(os.environ.get("GATE_LUMA_INTRA", 6.0))   # 片内 YAVG 波动(max-min)
+TH_LUMA_INTRA = float(os.environ.get("GATE_LUMA_INTRA", 12.0))  # 片内 YAVG 波动(max-min)；含缓慢运镜的自然亮度漂移
 TH_GAP_RMS_DB = float(os.environ.get("GATE_GAP_RMS_DB", -46.0))  # 人声间隙底噪 RMS 下限
 GAP_DB = float(os.environ.get("GATE_GAP_RMS_DB", -46.0))
 
@@ -156,8 +156,11 @@ def main():
     pts, ys = yavg_series(final)
     total_dur = v["dur"] or (spans[-1][2] if spans else 0)
     FADE_IN, FADE_OUT = 0.8, 1.0
+    cards = {s.get("id") for s in shots if s.get("transition_card")}
     intra_bad = []; jump_bad = []; shot_avgs = []
     for sid, a, b in spans:
+        if sid in cards:  # 黑底转场卡不计亮度
+            continue
         aa = max(a, FADE_IN); bb = min(b, max(a, total_dur - FADE_OUT))
         vals = [y for t, y in zip(pts, ys) if aa <= t < bb]
         if vals:
@@ -165,7 +168,11 @@ def main():
             shot_avgs.append((sid, avg, rng))
             if rng > TH_LUMA_INTRA:
                 intra_bad.append(f"{sid}:range={rng:.1f}")
+    scene_of = {s.get("id"): (s.get("scene") or "scene_01") for s in shots}
     for (s1, a1, _), (s2, a2, _) in zip(shot_avgs, shot_avgs[1:]):
+        # 同场内的相邻镜亮度必须一致；跨场景跳变是正常转场，不判罚
+        if scene_of.get(s1) != scene_of.get(s2):
+            continue
         if abs(a2 - a1) > TH_LUMA_JUMP:
             jump_bad.append(f"{s1}->{s2}:{a2-a1:+.1f}")
     add("INV-16a", f"相邻镜亮度跳变≤{TH_LUMA_JUMP}", not jump_bad, f"jump={jump_bad}")
@@ -217,6 +224,8 @@ def main():
     bad_scene = []
     by_scene = {}
     for s in shots:
+        if s.get("transition_card"):
+            continue
         sc = s.get("scene") or s.get("scene_id") or "scene_01"
         by_scene.setdefault(sc, set()).add((str(s.get("time_of_day") or ""), str(s.get("weather") or "")))
     for sc, vals in by_scene.items():

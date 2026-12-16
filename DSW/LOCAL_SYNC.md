@@ -51,12 +51,12 @@
 | novel_close.py | 2239 | 9f6d881582 |
 | preview_compare.py | 2848 | 7a529c3177 |
 | preview_sample.py | 2159 | 5789fa0bbd |
-| pro_local.py | 41150 | 3ef062f810 |
+| pro_local.py | 47019 | 6cd3bb281d |
 | prompt_builder.py | 16378 | f417a3fa44 |
 | prompt_templates.json | 6488 | dea05c5af4 |
 | qc.py | 3622 | 7ca152e2f1 |
 | qc_auto.py | 10915 | be049e1632 |
-| regression_gate.py | 12156 | 2945a64ed7 |
+| regression_gate.py | 12640 | 9ae1a0fe7e |
 | scene_plates.py | 5189 | 8224e43ee0 |
 | sd_charref.py | 7021 | c62a67f586 |
 | sd_gen.py | 19774 | c1f362a5a5 |

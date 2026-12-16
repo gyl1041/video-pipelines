@@ -19,6 +19,7 @@ storyboard.json 字段见项目内 README / 注释。
 import argparse
 import json
 import math
+import re
 import os
 import shutil
 import subprocess
@@ -50,6 +51,12 @@ DEFAULT_NEG = ("lowres, low quality, worst quality, bad anatomy, bad hands, extr
 
 def log(m):
     print(f"[pro {time.strftime('%H:%M:%S')}] {m}", flush=True)
+
+
+def sh_run(cmd):
+    p = subprocess.run([str(c) for c in cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       text=True, encoding="utf-8", errors="ignore")
+    return p.stdout
 
 
 def run(cmd, cwd=None, check=True, quiet=False):
@@ -231,9 +238,11 @@ def stage_tts(proj, sb, only, force):
                 dur = probe_dur(wav)
                 sh["speech"] = round(dur, 3)
                 pad = float(sh.get("pad", 0.55))
-                dur_total = max(float(sh.get("min_dur", 1.6)), dur + pad)
+                pre = float(sh.get("beat_before", 0.0))
+                post = float(sh.get("beat_after", pad))
+                dur_total = max(float(sh.get("min_dur", 1.6)), pre + dur + post)
             else:
-                dur_total = float(sh.get("dur", sh.get("min_dur", 2.2)))
+                dur_total = float(sh.get("beat_dur", sh.get("dur", sh.get("min_dur", 2.2))))
             sh["dur"] = round(math.ceil(dur_total * 25) / 25, 3)
             log(f"{sid} 语音 {sh.get('speech', 0):.2f}s -> 镜头 {sh['dur']:.2f}s")
         save_sb(proj, sb)
@@ -258,9 +267,11 @@ def stage_tts(proj, sb, only, force):
                 dur = probe_dur(wav)
             sh["speech"] = round(dur, 3)
             pad = float(sh.get("pad", 0.55))
-            dur_total = max(float(sh.get("min_dur", 1.6)), dur + pad)
+            pre = float(sh.get("beat_before", 0.0))
+            post = float(sh.get("beat_after", pad))
+            dur_total = max(float(sh.get("min_dur", 1.6)), pre + dur + post)
         else:
-            dur_total = float(sh.get("dur", sh.get("min_dur", 2.2)))
+            dur_total = float(sh.get("beat_dur", sh.get("dur", sh.get("min_dur", 2.2))))
         sh["dur"] = round(math.ceil(dur_total * 25) / 25, 3)
         log(f"{sid} 语音 {sh.get('speech', 0):.2f}s -> 镜头 {sh['dur']:.2f}s")
     save_sb(proj, sb)
@@ -287,7 +298,9 @@ def stage_stills(proj, sb, only, force):
         sid = sidx(sh, i)
         if only and i not in only:
             continue
-        out = stills / f"shot-{i:02d}.png"
+        out = (proj / sh["still"]) if sh.get("still") else (stills / f"shot-{i:02d}.png")
+        if sh.get("transition_card") or (out.exists() and not force and sh.get("still")):
+            continue
         if out.exists() and not force:
             log(f"{sid} 已有关键帧，跳过")
             continue
@@ -367,14 +380,56 @@ def stage_i2v(proj, sb, only, force):
         sid = sidx(sh, i)
         if only and i not in only:
             continue
-        still = proj / "stills" / f"shot-{i:02d}.png"
+        still = (proj / sh["still"]) if sh.get("still") else (proj / "stills" / f"shot-{i:02d}.png")
         raw = clips / f"raw-{sid}.mp4"
         dur = float(sh.get("dur", 2.5))
         if raw.exists() and not force:
             log(f"{sid} 已有片段，跳过")
             continue
         t0 = time.time()
-        if sh.get("type", "i2v") == "still":
+        if sh.get("transition_card"):
+            # 黑底转场字幕卡（唯一允许的非视频镜）：用 PIL 渲染再转成帧序列 mp4
+            from PIL import Image, ImageDraw, ImageFont
+            n = max(2, int(round(dur * 25)))
+            img = Image.new("RGB", (1080, 1920), (6, 6, 7))
+            dr = ImageDraw.Draw(img)
+            def _font(sz):
+                for fp in (r"C:\Windows\Fonts\msyhbd.ttc", r"C:\Windows\Fonts\msyh.ttc", r"C:\Windows\Fonts\simhei.ttf"):
+                    if Path(fp).exists():
+                        try: return ImageFont.truetype(fp, sz)
+                        except Exception: pass
+                return ImageFont.load_default()
+            title = str(sh.get("card_title") or sh.get("dialogue") or "")
+            sub = str(sh.get("card_sub") or "")
+            f1, f2 = _font(56), _font(36)
+            def wrap(txt, size):
+                out = []
+                for seg in str(txt).split("\n"):
+                    line = ""
+                    for ch in seg:
+                        if len(line) >= size:
+                            out.append(line); line = ch
+                        else:
+                            line += ch
+                    out.append(line)
+                return out
+            lines1 = wrap(title, 13); lines2 = wrap(sub, 18)
+            y = 860 - (len(lines1) * 74 + len(lines2) * 52) // 2
+            for ln in lines1:
+                w = dr.textlength(ln, font=f1); dr.text(((1080 - w) / 2, y), ln, font=f1, fill=(236, 232, 222)); y += 74
+            y += 18
+            for ln in lines2:
+                w = dr.textlength(ln, font=f2); dr.text(((1080 - w) / 2, y), ln, font=f2, fill=(170, 166, 158)); y += 52
+            cpng = clips / f"_card-{sid}.png"
+            img.save(cpng)
+            run([FFMPEG, "-y", "-loglevel", "error", "-loop", "1", "-i", str(cpng),
+                 "-vf", f"fade=t=in:st=0:d=0.35,format=yuv420p", "-frames:v", str(n),
+                 "-r", "25", "-c:v", "libx264", "-crf", "16", "-preset", "veryfast", str(raw)])
+            log(f"{sid} 转场卡 -> {raw.name} ({dur:.2f}s)")
+            continue
+        if sh.get("type", "i2v") == "still" and sh.get("allow_still"):
+            if dur > 3.4:
+                raise SystemExit(f"[err] {sid} 时长 {dur:.1f}s > 3.4s：禁止静图镜头，请拆机位或改 i2v")
             n = max(2, int(math.ceil(dur * 25)))
             cam = sh.get("camera", "zoom_in")
             if cam == "zoom_out":
@@ -388,6 +443,11 @@ def stage_i2v(proj, sb, only, force):
                  "-frames:v", str(n), "-c:v", "libx264", "-crf", "15", "-preset", "veryfast", str(raw)])
         else:
             frames = frames_for(dur, 25)
+            if frames > 81:
+                if not sh.get("lipsync"):
+                    raise SystemExit(f"[err] {sid} 时长 {dur:.1f}s 超过单次 i2v 上限(81帧≈3.24s)：请把长镜拆成多个机位（不是静图）")
+                log(f"[warn] {sid} i2v 帧数 {frames} > 81：截到 81 帧（口型镜后续由 lipsync 按语音延长）")
+                frames = 81
             prompt = sh.get("i2v_prompt") or sh.get("prompt", "")
             neg = sh.get("i2v_neg") or (sh.get("neg") or "") + ", " + sb.get("style", {}).get("video_neg", "")
             run([PY, WAN22, "--image", str(still), "--prompt", prompt, "--neg", neg.strip(", "),
@@ -738,6 +798,54 @@ def _fps_of(path):
         return 0.0
 
 
+def _luma_avg(path):
+    """平均亮度 YAVG（0-255），先跳过片头 0.2s。"""
+    r = sh_run([FFMPEG, "-hide_banner", "-i", str(path), "-vf",
+                "fps=4,signalstats,metadata=print:key=lavfi.signalstats.YAVG", "-f", "null", "-"])
+    vals = [float(m) for m in re.findall(r"lavfi\.signalstats\.YAVG=([0-9.]+)", r)]
+    if len(vals) > 2:
+        vals = vals[1:]  # 跳过可能的首帧
+    return (sum(vals) / len(vals)) if vals else None
+
+
+def _match_exposure(proj, sb, norm_files):
+    """场景级曝光匹配：同场每镜亮度对齐到场景中位数（INV-16），并做片内亮度抖动平滑。"""
+    import statistics
+    shots = sb["shots"]
+    avgs = {}
+    for i, (sh, nf) in enumerate(zip(shots, norm_files), 1):
+        a = _luma_avg(nf)
+        if a is not None:
+            avgs[sidx(sh, i)] = a
+    if not avgs:
+        return
+    groups = {}
+    for i, sh in enumerate(shots, 1):
+        sid = sidx(sh, i)
+        if sid in avgs and not sh.get("transition_card"):  # 黑底转场卡不参与曝光匹配
+            groups.setdefault(str(sh.get("scene") or "scene_01"), []).append((sid, sh, avgs[sid]))
+    for sc, items in groups.items():
+        target = float(statistics.median([a for _, _, a in items]))
+        for sid, sh, a in items:
+            delta = target - a
+            sh["luma_avg"] = round(a, 1)
+            sh["luma_target"] = round(target, 1)
+            if abs(delta) < 1.2:
+                continue
+            b = max(-0.22, min(0.22, delta / 255.0 * 1.05))
+            nf = proj / "clips" / f"norm-{sid}.mp4"
+            tmp = proj / "clips" / f"norm-{sid}.expo.mp4"
+            run([FFMPEG, "-y", "-loglevel", "error", "-i", str(nf),
+                 "-vf", f"eq=brightness={b:.4f},deflicker=size=12:mode=am",
+                 "-c:v", "libx264", "-crf", "19", "-preset", "medium", "-pix_fmt", "yuv420p", str(tmp)])
+            try:
+                tmp.replace(nf)
+            except Exception:
+                run([FFMPEG, "-y", "-loglevel", "error", "-i", str(tmp), "-c", "copy", str(nf)])
+            log(f"曝光匹配 {sid}: {a:.1f} -> {target:.1f} (brightness {b:+.3f})")
+    log("曝光匹配完成: " + ", ".join(f"{k}={v:.0f}" for k, v in avgs.items()))
+
+
 def stage_edit(proj, sb):
     out_dir = proj / "out"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -769,6 +877,7 @@ def stage_edit(proj, sb):
             parts.append(f"minterpolate=fps={FPS}:mi_mode=blend")
         else:
             parts.append(f"fps={FPS}")
+        parts.append("deflicker=size=20:mode=am")  # INV-16 片内亮度抖动平滑
         if eff < dur - 0.02:
             parts.append(f"tpad=stop_mode=clone:stop_duration={dur - eff + 0.1:.3f}")
         parts.append(f"trim=duration={dur:.3f},setpts=PTS-STARTPTS,format=yuv420p")
@@ -789,6 +898,8 @@ def stage_edit(proj, sb):
             run([FFMPEG, "-y", "-loglevel", "error", "-i", str(src), "-an", "-vf", vf,
                  "-t", f"{dur:.3f}", "-c:v", "libx264", "-crf", "19", "-preset", "medium", str(nfile)])
         norm_files.append(nfile)
+    _match_exposure(proj, sb, norm_files)
+    save_sb(proj, sb)
     # concat
     lst = out_dir / "concat.txt"
     lst.write_text("".join(f"file '{f.as_posix()}'\n" for f in norm_files), encoding="utf-8")
