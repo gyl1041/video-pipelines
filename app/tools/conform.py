@@ -16,9 +16,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PUBLIC = (Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)) / "public"
-FP = os.environ.get("FFPROBE") or "ffprobe"
-FF = os.environ.get("FFMPEG") or "ffmpeg"
+PUBLIC = Path(r"E:\AI\engines\autovideo\public")
+FP = r"E:\ffmpeg-5.1.2-essentials_build\bin\ffprobe.exe"
+FF = r"E:\ffmpeg-5.1.2-essentials_build\bin\ffmpeg.exe"
+
+
 def log(m):
     print(f"[conform] {m}", flush=True)
 

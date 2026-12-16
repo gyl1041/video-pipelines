@@ -11,13 +11,12 @@
   py tools\\voice_sample.py --voice jepard --text "这一夜，雨下得很大。"
   py tools\\voice_sample.py --voice edge:zh-CN-YunjianNeural --text "..."   # 也可直接用 edge: 前缀
 """
-import os
 import argparse
 import sys
 import wave
 from pathlib import Path
 
-sys.path.insert(0, os.environ.get("WHITEBOARD_ROOT", "/opt/whiteboard"))
+sys.path.insert(0, r"E:\whiteboard")
 sys.stdout.reconfigure(encoding="utf-8")
 import make_whiteboard as wb  # noqa: E402
 
@@ -27,7 +26,7 @@ def main():
     ap.add_argument("--voice", required=True)
     ap.add_argument("--text", default="灾变过后，大地满目疮痍，文明荡然无存。")
     ap.add_argument("--speed", type=float, default=1.0)
-    ap.add_argument("--out", default="/opt/autovideo/out/voice-samples")
+    ap.add_argument("--out", default=r"E:\AI\engines\autovideo\out\voice-samples")
     args = ap.parse_args()
 
     out = Path(args.out)

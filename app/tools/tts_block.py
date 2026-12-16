@@ -26,8 +26,8 @@ import sys
 import wave
 from pathlib import Path
 
-ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
-sys.path.insert(0, os.environ.get("WHITEBOARD_ROOT", "/opt/whiteboard"))
+ROOT = Path(r"E:\AI\engines\autovideo")
+sys.path.insert(0, r"E:\whiteboard")
 sys.stdout.reconfigure(encoding="utf-8")
 import make_whiteboard as wb  # noqa: E402
 
@@ -259,15 +259,9 @@ def main():
 
     # ---- 2) ASR 词级时间戳 ----
     asr_json = ep_dir / "out" / "asr.json"
-    # ASR Python：Linux 用 ASR_PY 指定；Windows 兼容旧的 skill venv 路径
-    _asr = os.environ.get("ASR_PY")
-    _up = os.environ.get("USERPROFILE")
-    AWSPY = Path(_asr) if _asr else (
-        Path(_up) / ".openclaw/workspace/skills/skill-video-subtitles"
-        "/.venv/Scripts/python.exe" if _up else None)
-    if not AWSPY or not AWSPY.exists():
-        raise SystemExit(f"[err] 找不到 ASR/whisper 环境: {AWSPY or '(未配置)'}；"
-                         "请设置 ASR_PY=/path/to/python（需能 import whisper 或 faster_whisper）")
+    AWSPY = Path(os.environ["USERPROFILE"]) / ".openclaw/workspace/skills/skill-video-subtitles/.venv/Scripts/python.exe"
+    if not AWSPY.exists():
+        raise SystemExit(f"[err] 找不到 whisper 环境: {AWSPY}")
     if reuse_ok and asr_json.exists():
         print("[asr] --reuse 复用已有词级时间戳")
     else:

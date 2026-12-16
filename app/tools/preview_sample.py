@@ -6,13 +6,12 @@
   py tools\preview_sample.py --model "黑暗寿司 2.5D 大颗寿司2.5D - v4.0_V4.0.safetensors" \
       --prompt "post apocalyptic ruined street at dusk, cinematic" --count 2
 """
-import os
 import argparse
 import sys
 from pathlib import Path
 
-ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
-sys.path.insert(0, os.environ.get("WHITEBOARD_ROOT", "/opt/whiteboard"))
+ROOT = Path(r"E:\AI\engines\autovideo")
+sys.path.insert(0, r"E:\whiteboard")
 sys.stdout.reconfigure(encoding="utf-8")
 import sd_lineart as sl  # noqa: E402
 

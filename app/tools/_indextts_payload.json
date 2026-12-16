@@ -1,0 +1,1 @@
+{"ref": "E:\\AI\\projects\\shortdrama\\jiuqu-tequ\\ep01\\refs\\voice\\qinyu.wav", "items": [{"out": "E:\\AI\\scratch\\tts_test\\qinyu_s08.raw.wav", "text": "三哥，我心脏不好，熬夜受不了。", "emo_text": "笑着拒绝，语气不急不缓，听着客气其实一点不退", "emo_vector": null, "emo_alpha": 1.0}], "model_dir": "E:\\AI\\engines\\IndexTTS\\checkpoints", "fp16": true}

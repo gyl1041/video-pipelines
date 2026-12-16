@@ -32,15 +32,14 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, r"E:\AI\pipelines\autovideo\tools")
 try:
     import camera_moves as cm
 except Exception:
     cm = None
 
-_TOOLS = Path(__file__).resolve().parent
-PACK_PATH = Path(os.environ.get("PROMPT_PACK") or (_TOOLS / "prompt_templates.json"))
-FEEDBACK_PATH = Path(os.environ.get("PROMPT_FEEDBACK") or (_TOOLS / "prompt_feedback.jsonl"))
+PACK_PATH = Path(r"E:\AI\pipelines\autovideo\tools\prompt_templates.json")
+FEEDBACK_PATH = Path(r"E:\AI\pipelines\autovideo\tools\prompt_feedback.jsonl")
 
 _cache = {"mtime": 0, "pack": None}
 

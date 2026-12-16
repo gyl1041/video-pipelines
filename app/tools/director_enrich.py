@@ -361,7 +361,15 @@ def _det_prompts(shot, d, original_first, original_i2v):
 
 
 # ------------------------------------------------------------------ LLM 富化（可选）
-def _find_llm():
+def _find_llm(task="director"):
+    # 2026-12-16: task-aware routing -> MiniMax M Plan via LiteLLM, DeepSeek official fallback
+    try:
+        from llm_router import find_llm as _route_llm
+        routed = _route_llm(task)
+        if routed:
+            return routed
+    except Exception:
+        pass
     base = os.environ.get("LLM_API_BASE")
     key = os.environ.get("LLM_API_KEY")
     model = os.environ.get("LLM_MODEL")

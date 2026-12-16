@@ -11,15 +11,13 @@ import numpy as np
 import cv2, torch
 import insightface
 from insightface.app import FaceAnalysis
-# basicsr 1.4.2 仍按旧路径导入 torchvision.transforms.functional_tensor（新版 torchvision 已移除）
-import torchvision.transforms.functional as _tv_functional
-sys.modules.setdefault("torchvision.transforms.functional_tensor", _tv_functional)
 from gfpgan import GFPGANer
 
-PUBLIC = (Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)) / "public"
-FFMPEG = os.environ.get("FFMPEG") or "ffmpeg"
-FFPROBE = os.environ.get("FFPROBE") or "ffprobe"
-MODEL = os.environ.get("GFPGAN_MODEL", os.environ.get("GFPGAN_PATH", "/opt/models/GFPGAN/GFPGANv1.4.pth"))
+PUBLIC = Path(r"E:\AI\engines\autovideo\public")
+
+FFMPEG = r"E:\ffmpeg-5.1.2-essentials_build\bin\ffmpeg.exe"
+FFPROBE = r"E:\ffmpeg-5.1.2-essentials_build\bin\ffprobe.exe"
+MODEL = os.environ.get("GFPGAN_MODEL", r"E:\sd-webui-aki-v4.10\models\GFPGAN\GFPGANv1.4.pth")
 
 # arcface 5 点参考 (112x112 空间)
 ARC = np.array([

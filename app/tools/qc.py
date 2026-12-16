@@ -3,15 +3,14 @@
 """视频质检：时长对账 / 抽帧 / 空白检测 / 拼版
 用法: py tools\qc.py projects\intro\demo\out\final.mp4
 """
-import os
 import json
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-FFMPEG = Path((os.environ.get("FFMPEG") or "ffmpeg"))
-FFPROBE = Path((os.environ.get("FFPROBE") or "ffprobe"))
+FFMPEG = Path(r"E:\ffmpeg-5.1.2-essentials_build\bin\ffmpeg.exe")
+FFPROBE = Path(r"E:\ffmpeg-5.1.2-essentials_build\bin\ffprobe.exe")
 
 def probe_dur(p):
     out = subprocess.run([str(FFPROBE), "-v", "error", "-show_entries", "format=duration",

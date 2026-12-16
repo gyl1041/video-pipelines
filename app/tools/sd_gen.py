@@ -7,7 +7,6 @@
 用法:
   py tools\sd_gen.py projects\science\<项目>\video.json [--keep] [--only 1,3,5] [--seed 12345]
 """
-import os
 import argparse
 import base64
 import json
@@ -15,10 +14,9 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
-sys.path.insert(0, os.environ.get("WHITEBOARD_ROOT", "/opt/whiteboard"))
-sys.path.insert(0, os.environ.get("AI_TOOLS", str(Path(__file__).resolve().parent)))
-sys.path.insert(0, str(Path(__file__).resolve().parent / "_vendor"))
+ROOT = Path(r"E:\AI\engines\autovideo")
+sys.path.insert(0, r"E:\whiteboard")
+sys.path.insert(0, r"E:\AI\tools")
 from asset_route import ensure_link  # noqa: E402  (产物落项目目录，public 用 junction)
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -40,7 +38,7 @@ NEG = ("text, words, letters, chinese characters, watermark, signature, seal, st
 # 2026-12-10 定稿：animagine（纯动漫线稿，用户嫌"粗糙线条"）换成写实底模 Juggernaut-XL-v9。
 # 环境/空镜走 plain txt2img；人物镜头走 IP-Adapter FaceID(锁脸+构图自由, 权重 0.62)，不用 InstantID（会强行怼脸特写）。
 SDXL_CKPT = "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors"
-SDXL_FACEID_WEIGHT = 0.68      # FaceID 主权重（写实底模主导；低于 0.6 时同角色各镜脸会跑）
+SDXL_FACEID_WEIGHT = 0.62      # FaceID 主权重（0.62 让写实底模主导，过高会把参考图线稿感拉回来）
 SDXL_FACEIDV2_WEIGHT = 0.85    # plusv2 权重
 _PROP_KW = ("knife", "gun", "revolver", "pistol", "hand", "hands", "finger", "crowd", "children",
             "child", "bowl", "bag", "rice", "staircase", "stairs", "muzzle", "silhouette")
@@ -97,16 +95,6 @@ def build_prompt(p: str, style: str, loras) -> str:
     }.get(style, "illustration")
     tags = " ".join(lora_tag(l["name"], l.get("weight", 0.8)) for l in (loras or []))
     return f"{p}, {style_word}, 16:9 composition, no text {tags}".strip()
-
-
-def shot_cast(sc, chars):
-    """这一镜真正在画面里的人。
-    显式 cast（含 []）优先于 on_screen/speaker：shots.json 写 "cast": null 的空镜/远景
-    不能因为 on_screen 写了人名就套 FaceID 生成大特写（第九特区 ep01 镜08 的根因）。"""
-    if "cast" in sc:
-        return [c for c in (sc.get("cast") or []) if c in chars]
-    who = sc.get("on_screen") or sc.get("speaker", "")
-    return [who] if who in chars else []
 
 
 def main():
@@ -166,9 +154,8 @@ def main():
         print(f"[plan] engine={args.engine}  共 {len(todo)} 镜")
         ni = 0
         for i, sc in todo:
-            cast = shot_cast(sc, chars)
-            who = cast[0] if cast else "(none)"
-            kind = classify_shot(sc.get("visual", ""), "" if not cast else who) if args.engine == "sdxl" else "sd15faceid"
+            who = sc.get("on_screen") or sc.get("speaker", "")
+            kind = classify_shot(sc.get("visual", ""), who) if args.engine == "sdxl" else "sd15faceid"
             if kind == "instantid":
                 ni += 1
             print(f"  {i:02d} [{who}] -> {kind}  | {sc.get('visual','')[:70]}")
@@ -219,9 +206,9 @@ def main():
                 lora_cfg = sc.get("lora") or cfg.get("loras", [])
                 if isinstance(lora_cfg, str):
                     lora_cfg = [{"name": lora_cfg, "weight": 0.8}]
-                # 谁在画面上：显式 cast 优先；cast=[] 的空镜不做 FaceID、不加角色外观
-                cast = shot_cast(sc, chars)
-                who = cast[0] if cast else ""
+                # 谁在画面上（on_screen）优先于谁在说话（speaker）：
+                # 旁白镜头拍到角色时，仍要用该角色的外观/参考图/seed，否则每张脸都不一样
+                who = sc.get("on_screen") or sc.get("speaker", "")
                 face = chars.get(who, {})
                 vis = sc["visual"]
                 # 场景光位/色调/环境前缀：写一次、逐镜继承（Bible 第二节）
@@ -237,13 +224,6 @@ def main():
                 # 否则 SDXL 会按每镜不同构图把外套"重新随机"一遍（全片衣服颜色不一致）
                 if face.get("wardrobe"):
                     vis = f"{vis}, {face['wardrobe']}"
-                # 双人同框：第二角色也要锁外观/服装，否则会被画成路人
-                for other in cast[1:]:
-                    oc = chars.get(other, {})
-                    for part in (oc.get("appearance"), oc.get("wardrobe")):
-                        part = (part or "").strip()
-                        if part and part not in vis:
-                            vis = f"{vis}, {part}"
                 # 构图留余地：这一镜后面要推/要横摇，静帧就得先留出空间，
                 # 否则 i2v 一动主体就出画或被裁掉（运镜与静帧必须成对设计）
                 vis = f"{vis}, {cam.framing(sc, move_keys.get(i))}"

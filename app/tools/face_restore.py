@@ -31,7 +31,6 @@ denoise 的取舍（实测，第 06 镜）：
   py tools\\face_restore.py <video.json> --only 6 --probe 4      # 只抽 4 帧出对比图，先看效果
   py tools\\face_restore.py <video.json> --dry-run
 """
-import os
 import argparse
 import json
 import shutil
@@ -43,11 +42,11 @@ import uuid
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
+ROOT = Path(r"E:\AI\engines\autovideo")
 PUBLIC = ROOT / "public"
-COMFY_ROOT = Path(os.environ.get("COMFY_DIR", "/opt/ComfyUI/ComfyUI"))
+COMFY_ROOT = Path(r"E:\ComfyUI\ComfyUI")
 COMFY_URL = "http://127.0.0.1:8188"
-FFMPEG = os.environ.get("FFMPEG") or "ffmpeg"
+FFMPEG = r"E:\ffmpeg-5.1.2-essentials_build\bin\ffmpeg.exe"
 WORK = Path(tempfile.gettempdir()) / "autovideo_facerestore"
 PROBE_DIR = ROOT / "_chk" / "probe"
 

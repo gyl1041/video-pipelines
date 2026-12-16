@@ -3,7 +3,6 @@
 """每集完成后回写 series.json（episodes + 参数快照）
 用法: py tools\novel_close.py projects\novel\changye\ep01
 """
-import os
 import hashlib
 import json
 import subprocess
@@ -11,8 +10,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
-ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
-FFPROBE = Path((os.environ.get("FFPROBE") or "ffprobe"))
+ROOT = Path(r"E:\AI\engines\autovideo")
+FFPROBE = Path(r"E:\ffmpeg-5.1.2-essentials_build\bin\ffprobe.exe")
 sys.stdout.reconfigure(encoding="utf-8")
 
 

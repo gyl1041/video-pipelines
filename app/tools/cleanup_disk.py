@@ -29,9 +29,9 @@ from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
+ROOT = Path(r"E:\AI\engines\autovideo")
 COMFY_OUT = Path(r"E:\ComfyUI\ComfyUI\output")
-COMFY_IN = (Path(os.environ.get("COMFY_DIR", "/opt/ComfyUI/ComfyUI")) / "input")
+COMFY_IN = Path(r"E:\ComfyUI\ComfyUI\input")
 
 CUR_SHOW = "第九特区"          # 当前短剧名：其余项目一律视为历史
 CUR_IMG = "第九特区-ep01"      # public/images 下的当前关键帧目录

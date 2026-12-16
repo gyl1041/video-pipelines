@@ -9,6 +9,8 @@
 >
 > 历史最短手册仍保留在 `deploy/DSW.md`、`deploy/QUICKSTART_DSW.md`，其中旧模型清单已被本文与 `deploy/models.manifest` 取代。
 
+> **同步规范（必读）**：[LOCAL_SYNC.md](LOCAL_SYNC.md) — 本地 pp/tools/ 是唯一最新主干；DSW 独有工具在 DSW/tools/；DSW 不得反向覆盖 app/tools。
+
 ---
 
 ## 0. 实例与目录准备

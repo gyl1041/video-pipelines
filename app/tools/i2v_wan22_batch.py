@@ -3,20 +3,20 @@
 避免 8G 卡上解码进程和 ComfyUI 抢显存；同时免去每镜重载模型。
 用法: python i2v_wan22_batch.py <video.json> [--only 1,2] [--force] [--steps 4] [--size 1280x704]
 """
-import sys
-import os
 import argparse, json, os, subprocess, sys, time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, r"E:\AI\pipelines\autovideo\tools")
 import i2v_gen as g
 import wan22_5b_i2v as w22
 
-PY312 = os.environ.get("COMFY_PY") or sys.executable
-DECODE = os.path.join(os.environ.get("COMFY_ROOT", "/opt/ComfyUI"), "decode_latent.py")
-FFMPEG = g.w.FFMPEG if hasattr(g, "w") else (os.environ.get("FFMPEG") or "ffmpeg")
-FFPROBE = os.environ.get("FFPROBE") or "ffprobe"
-PUBLIC = (Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)) / "public"
+PY312 = r"D:\APP\python312\python.exe"
+DECODE = r"E:\ComfyUI\decode_latent.py"
+FFMPEG = g.w.FFMPEG if hasattr(g, "w") else r"E:\ffmpeg-5.1.2-essentials_build\bin\ffmpeg.exe"
+FFPROBE = r"E:\ffmpeg-5.1.2-essentials_build\bin\ffprobe.exe"
+PUBLIC = Path(r"E:\AI\engines\autovideo\public")
+
+
 def kill_comfy_all():
     ps = subprocess.run(
         ["powershell", "-NoProfile", "-Command",

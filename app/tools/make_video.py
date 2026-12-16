@@ -11,7 +11,6 @@ import argparse
 import json
 import math
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -19,18 +18,15 @@ from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-ROOT = Path(os.environ.get("AUTOVIDEO_ROOT") or Path(__file__).resolve().parent.parent)
-WB = Path(os.environ.get("WHITEBOARD_ROOT") or (ROOT / "tools" / "_vendor"))
-FFMPEG = Path((os.environ.get("FFMPEG") or "ffmpeg"))
-FFPROBE = Path((os.environ.get("FFPROBE") or "ffprobe"))
-EDGE = Path(os.environ.get("BROWSER_BIN") or r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
-NPX = Path(os.environ.get("NPX") or shutil.which("npx") or "npx")
+ROOT = Path(r"E:\AI\engines\autovideo")
+WB = Path(r"E:\whiteboard")
+FFMPEG = Path(r"E:\ffmpeg-5.1.2-essentials_build\bin\ffmpeg.exe")
+FFPROBE = Path(r"E:\ffmpeg-5.1.2-essentials_build\bin\ffprobe.exe")
+EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
+NPX = Path(r"D:\node-v24.11.1-win-x64\npx.cmd")
+
 sys.path.insert(0, str(WB))
-try:
-    import make_whiteboard as wb  # noqa: E402  复用 TTS / SRT 工具
-except ImportError:
-    sys.path.insert(0, str(ROOT / "tools" / "_vendor"))
-    import make_whiteboard as wb  # noqa: E402
+import make_whiteboard as wb  # noqa: E402  复用 TTS / SRT 工具
 
 
 def log(*a):
@@ -50,9 +46,6 @@ def load_cfg(path: Path) -> dict:
     sub.setdefault("font_size", 18)
     sub.setdefault("margin_v", 40)
     sub.setdefault("max_chars", 16)
-    # 短剧成片默认用「白字黑描边」而不是半透明底框（红果/抖音短剧样式）
-    sub.setdefault("box", False)
-    sub.setdefault("outline", 3)
     return cfg
 
 
@@ -115,54 +108,37 @@ def build_props(cfg: dict, cues, out_dir: Path):
     gap = cfg["gap_ms"]
     overlap = cfg.get("overlap_ms")
     scenes = []
-    if overlap is not None:
-        # 短剧模式：画面切点 = 台词说完的时刻（不是片段文件长度）。
-        # 旧实现取 max(片段长度, 台词长度)，片段一般比台词多 0.2~0.5s，逐镜累积后
-        # 画面/音频时间轴被拉长，而字幕按台词轴排，末镜能差 2s 以上。
-        # 这里统一以 cues.start（已含 overlap 提前量）为唯一时间源：
-        #   · 音频绝对起点 = cues[i].start
-        #   · 画面切点 = cues[i].start + overlap（第一幕为 0）
-        # 片段比台词长 → 自然裁掉多余尾巴；片段比台词短 → Remotion 停末帧补齐。
-        dur_ms = [int(c.get("frames") or 0) / fps * 1000 if c.get("frames") else float(c["dur"])
-                  for c in cues]
-        cuts = [0]
-        for i in range(1, len(cues)):
-            cut_ms = float(cues[i]["start"]) + float(overlap)
-            cuts.append(int(round(cut_ms / 1000 * fps)))
-        total_end = int(round(sum(dur_ms) / 1000 * fps))
-        cuts.append(total_end)
-        for i, sc in enumerate(cfg["scenes"]):
-            frames = max(1, cuts[i + 1] - cuts[i])
-            item = {k: v for k, v in sc.items() if k not in ("narration",)}
-            item["durationInFrames"] = frames
-            item["audio"] = f"audio/scene-{i+1:02d}.wav"
-            item["audioStartFrame"] = max(0, int(round(float(cues[i]["start"]) / 1000 * fps)))
-            scenes.append(item)
-        cursor = total_end
-    else:
-        cursor = 0
-        for i, sc in enumerate(cfg["scenes"]):
+    cursor = 0
+    for i, sc in enumerate(cfg["scenes"]):
+        if overlap is not None:
+            # 短剧模式：镜头长度 = 台词长度，句间不留静音（静音是「生硬」的主因）
+            need = math.ceil(cues[i]["dur"] / 1000 * fps)
+        else:
             need = math.ceil((cues[i]["dur"] + gap) / 1000 * fps)
-            if cues[i].get("frames"):
-                # tts_block.py 已经把音频切在帧边界上，帧数必须照抄，不能再按毫秒重算
-                frames = int(cues[i]["frames"])
-            elif sc.get("clip"):
-                # 有 i2v 素材时不能用 min_frames 撑长：素材只有 1.2s，撑到 2.5s 只能慢放 0.5x，
-                # 既抖又把 MuseTalk 对好的口型拉长一倍。宁可留一小段末帧停住。
-                _cf = sc.get("clipFrames"); _cfps = sc.get("clipFps") or fps
-                if _cf:
-                    clip_at = int(round(float(_cf) / float(_cfps) * fps))
-                    frames = max(clip_at, need)
-                else:
-                    frames = need
+        if cues[i].get("frames"):
+            # tts_block.py 已经把音频切在帧边界上，帧数必须照抄，不能再按毫秒重算
+            frames = int(cues[i]["frames"])
+        elif sc.get("clip"):
+            # 有 i2v 素材时不能用 min_frames 撑长：素材只有 1.2s，撑到 2.5s 只能慢放 0.5x，
+            # 既抖又把 MuseTalk 对好的口型拉长一倍。宁可留一小段末帧停住。
+            _cf = sc.get("clipFrames"); _cfps = sc.get("clipFps") or fps
+            if _cf:
+                # 场景时长 = max(片段真实时长, 台词所需时长)
+                # 取较大值：片段短时保住台词不被截（否则尾音丢失）；片段长时照片段播、台词说完即切
+                clip_at = int(round(float(_cf) / float(_cfps) * fps))
+                frames = max(clip_at, need)
             else:
-                frames = max(int(cfg["min_frames"]), need)
-            item = {k: v for k, v in sc.items() if k not in ("narration",)}
-            item["durationInFrames"] = frames
-            item["audio"] = f"audio/scene-{i+1:02d}.wav"
-            item["audioStartFrame"] = max(0, cursor)
-            scenes.append(item)
-            cursor += frames
+                frames = need
+        else:
+            frames = max(int(cfg["min_frames"]), need)
+        item = {k: v for k, v in sc.items() if k not in ("narration",)}
+        item["durationInFrames"] = frames
+        item["audio"] = f"audio/scene-{i+1:02d}.wav"
+        # 音频绝对起点（帧）：短剧模式下提前 overlap，实现跨切点
+        ofs = int(round(int(overlap) / 1000 * fps)) if overlap is not None else 0
+        item["audioStartFrame"] = max(0, cursor - ofs)
+        scenes.append(item)
+        cursor += frames
     props = {
         "title": cfg.get("title", ""),
         "scenes": scenes,
@@ -170,10 +146,6 @@ def build_props(cfg: dict, cues, out_dir: Path):
         # 这是字幕和音频唯一可靠的对齐依据（别再自己用 dur+gap 猜）。
         "fps": fps,
         "overlapFrames": int(round(int(overlap) / 1000 * fps)) if overlap is not None else 0,
-        # 画面叠层开关：短剧成片不应有镜号/进度条/说话人角标/换景白闪（红果漫剧全部硬切）
-        "hud": bool(cfg.get("hud", True)),
-        "flash": bool(cfg.get("flash", True)),
-        "showSpeaker": bool(cfg.get("show_speaker", True)),
     }
     p = out_dir / "props.json"
     p.write_text(json.dumps(props, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -195,30 +167,17 @@ def srt_last_ms(srt: Path) -> int:
     return last
 
 
-def render(props: Path, out_mp4: Path, browser: Path, scale: float = 1.0):
+def render(props: Path, out_mp4: Path, browser: Path):
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
         str(NPX), "remotion", "render", "src/index.ts", "Main", str(out_mp4),
         f"--props={props}",
         "--log=error",
     ]
-    # 预览模式：Remotion 输出按比例缩小（0.666667 -> 1920x1080 变 1280x720）
-    if scale and abs(scale - 1.0) > 1e-6:
-        # 不能用 :g（会把 0.6666666666666666 截成 0.666667，1080*=720.00036 非整数报错）
-        cmd.append(f"--scale={scale!r}")
     if browser and browser.exists():
         cmd.append(f"--browser-executable={browser}")
     log("[render] " + " ".join(cmd[:6]) + " ...")
-    # 云上容器缺 libnspr4.so 等系统库，但 DSW 动态库目录里自带；Remotion 自带的
-    # chrome-headless-shell 不会自动找它，渲染会报 "error while loading shared libraries"。
-    # 这里统一把存在该目录的话补进 LD_LIBRARY_PATH（不依赖外部 shell 环境）。
-    env = os.environ.copy()
-    _dsw_lib = os.environ.get("AV_BROWSER_LIB_DIR") or "/etc/dsw/runtime/dynamic_libs/lib"
-    if os.path.isdir(_dsw_lib):
-        _cur = [x for x in env.get("LD_LIBRARY_PATH", "").split(":") if x]
-        if _dsw_lib not in _cur:
-            env["LD_LIBRARY_PATH"] = ":".join([_dsw_lib] + _cur)
-    r = subprocess.run(cmd, cwd=str(ROOT), env=env)
+    r = subprocess.run(cmd, cwd=str(ROOT))
     if r.returncode != 0:
         raise SystemExit("[err] Remotion 渲染失败")
 
@@ -254,8 +213,6 @@ def write_srt(cues, out_dir: Path, max_chars: int = 16) -> Path:
     """每幕按标点切成单行字幕；时间按字数比例分配。"""
     rows, idx = [], 1
     for c in cues:
-        if not str(c.get("text") or "").strip():
-            continue  # 无台词的动作/反应/空镜不产生空字幕
         chunks = split_cue(c["text"], max_chars)
         total = sum(len(x) for x in chunks) or 1
         t0 = c["start"]
@@ -271,82 +228,27 @@ def write_srt(cues, out_dir: Path, max_chars: int = 16) -> Path:
     return p
 
 
-def default_sub_font() -> str:
-    """Linux 容器通常没有微软雅黑，libass 会回退到难看的字体；用系统实装的中文字体。"""
-    if sys.platform == "win32":
-        return "Microsoft YaHei"
-    try:
-        out = subprocess.run(["fc-match", "-f", "%{family}", ":lang=zh"],
-                             capture_output=True, text=True, timeout=5).stdout.strip()
-        if out:
-            return out.split(",")[0]
-    except Exception:
-        pass
-    return "WenQuanYi Zen Hei"
-
-
-def _srt_to_ass(srt: Path, ass: Path, style_line: str):
-    """把 SRT 转成带固定 PlayRes(1920x1080) 的 ASS。
-    直接让 libass 吃 SRT 时默认 PlayRes 是 384x288，FontSize=40 / MarginV=76
-    会被放大约 3.75 倍（720p 预览里字幕巨大且上浮盖住脸）。"""
-    def _t(x):
-        h, m, rest = x.strip().split(":")
-        sec, ms = rest.replace(".", ",").split(",")
-        cs = int(round(int(ms) / 10.0))
-        if cs >= 100:
-            cs = 99
-        return f"{int(h)}:{int(m):02d}:{int(sec):02d}.{cs:02d}"
-
-    raw = srt.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
-    events = []
-    for blk in re.split(r"\n\s*\n", raw.strip()):
-        lines = [l for l in blk.split("\n") if l.strip()]
-        ti = next((i for i, l in enumerate(lines) if "-->" in l), -1)
-        if ti < 0 or ti + 1 >= len(lines):
-            continue
-        a, b = lines[ti].split("-->", 1)
-        text = "\\N".join(l.strip() for l in lines[ti + 1:])
-        text = text.replace("{", "（").replace("}", "）")
-        events.append(f"Dialogue: 0,{_t(a)},{_t(b)},Default,,0,0,0,,{text}")
-    ass.write_text(
-        "[Script Info]\nScriptType: v4.00+\nPlayResX: 1920\nPlayResY: 1080\n"
-        "ScaledBorderAndShadow: yes\nWrapStyle: 2\n\n"
-        "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, "
-        "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, "
-        "Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        "Style: Default," + style_line + "\n\n"
-        "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
-        + "\n".join(events) + "\n",
-        encoding="utf-8",
-    )
-
-
 def burn(video: Path, srt: Path, out: Path, cfg: dict):
-    sub = cfg["subtitle"]
-    fs = sub["font_size"]
-    mv = sub["margin_v"]
-    box = sub.get("box", False)
-    font = sub.get("font") or default_sub_font()
-    outline = int(sub.get("outline", 3))
+    fs = cfg["subtitle"]["font_size"]
+    mv = cfg["subtitle"]["margin_v"]
+    box = cfg["subtitle"].get("box", False)
     if box:
         style = (
-            f"{font},{fs},&H00FFFFFF,&H000000FF,&H00000000,&H73000000,"
-            f"-1,0,0,0,100,100,0,0,4,0,0,2,10,10,{mv},1"
+            f"FontName=Microsoft YaHei,FontSize={fs},PrimaryColour=&H00FFFFFF,"
+            f"BorderStyle=4,BackColour=&H73000000,Outline=0,Shadow=0,"
+            f"Alignment=2,MarginV={mv}"
         )
     else:
-        # 短剧成片字幕：粗体白字 + 黑描边，无底框（参考红果漫剧）
-        # 样式数值按 1080p 设计（40 号 / MarginV 76），靠 PlayRes 自动缩放到预览 720p
         style = (
-            f"{font},{fs},&H00FFFFFF,&H000000FF,&H00000000,&H00000000,"
-            f"-1,0,0,0,100,100,0,0,1,{outline},1,2,10,10,{mv},1"
+            f"FontName=Microsoft YaHei,FontSize={fs},PrimaryColour=&H00FFFFFF,"
+            f"OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=0,"
+            f"Alignment=2,MarginV={mv}"
         )
-    ass = srt.with_suffix(".ass")
-    _srt_to_ass(srt, ass, style)
     tmp = out.with_suffix(".tmp.mp4")
     cmd = [
         str(FFMPEG), "-y", "-i", str(video),
         "-vf",
-        f"subtitles={ass.name}",
+        f"subtitles={srt.name}:force_style='{style}'",
         "-c:a", "copy", "-c:v", "libx264", "-crf", "20", "-preset", "medium",
         str(tmp),
     ]
@@ -403,8 +305,6 @@ def main():
     ap.add_argument("--use-srt", action="store_true",
                     help="直接烧 out/subtitle.srt（tts_block.py 已生成精确时间轴时用）")
     ap.add_argument("--limit", type=int, default=0, help="只跑前 N 幕（试渲染样片用）")
-    ap.add_argument("--scale", type=float, default=1.0,
-                    help="Remotion 输出缩放，预览用 0.666667（1920x1080 -> 1280x720）")
     args = ap.parse_args()
 
     cfg_path = Path(args.config).resolve()
@@ -431,7 +331,7 @@ def main():
     props, total_sec = build_props(cfg, cues, out_dir)
     raw = out_dir / "raw.mp4"
     if not args.no_render:
-        render(props, raw, Path(args.browser), args.scale)
+        render(props, raw, Path(args.browser))
 
     if not args.no_sub and raw.exists():
         if args.use_srt and (out_dir / "subtitle.srt").exists():
@@ -445,11 +345,8 @@ def main():
                 log("[sub] 复用已有 subtitle.srt（时长一致，时间轴精确）")
                 srt = out_dir / "subtitle.srt"
         elif args.align:
-            # Windows 上可选的外部强制对齐环境；Linux 没有就退回按 cues 写 SRT
-            _up = os.environ.get("USERPROFILE")
-            AWSPY = (Path(_up) / ".openclaw/workspace/skills/skill-video-subtitles"
-                     "/.venv/Scripts/python.exe") if _up else None
-            if AWSPY and AWSPY.exists():
+            AWSPY = Path(os.environ["USERPROFILE"]) / ".openclaw/workspace/skills/skill-video-subtitles/.venv/Scripts/python.exe"
+            if AWSPY.exists():
                 log("[align] 强制对齐中 ...")
                 # gap_ms 只是兜底：align_srt.py 会优先读 out/props.json 的 audioStartFrame
                 # （那是上面 build_props 刚写出的、Remotion 真正用的音频起点），
