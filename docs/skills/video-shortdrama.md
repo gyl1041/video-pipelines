@@ -458,7 +458,7 @@ D:\APP\python\python.exe E:\AI\pipelines\autovideo\tools\blockout.py <项目>\bl
 
 ### 光影：gobo 光斑叠加（编辑阶段）
 - `blockout` 输出 `light-XX.png`（受光图），`stage_blockout` 自动写进 `storyboard` 每镜 `light` 字段。
-- `stage_edit` 检测到 `light` 且 `gobo!=false` → 先 `gblur=sigma=4` 再 `lut 0.66~0.99`（上限 252 不过曝）后 **multiply** 0.55 叠加到该镜片段（光斑/明暗随空间一致、跟机位走）。
+- `stage_edit` 检测到 `light` 且 `gobo!=false` → 先 `gblur=sigma=6` 再 `lut 0.75~0.99`（上限 252 不过曝）后 **multiply** 0.32 叠加到该镜片段（光斑/明暗随空间一致、跟机位走）。
 - 树冠用 `canopy`（一簇小球）投影出真实树叶光斑；太阳方位在 `sun` 里定死，所有机位光照方向天然一致。
 
 ### 同期修的三个硬 bug（已写入流水线，勿再犯）
@@ -482,7 +482,7 @@ D:\APP\python\python.exe E:\AI\pipelines\autovideo\tools\blockout.py <项目>\bl
 ### 亮斑 / 亮线
 - 根因：`blockout.py` 的 light pass 混入 `(0.25+0.75*ndl)` → 人物头球=纯白球（亮斑），墙顶水平面=横向亮线。
 - 修：`light = 0.40 + 0.60*blur(树冠阴影)`，只当 gobo 遮罩；`previz` 才用 ndl。
-- `stage_edit` gobo：`gblur=sigma=4` + `lut=y='168+84*val/255'`（上限 252，绝不到 255）+ multiply 0.55。
+- `stage_edit` gobo：`gblur=sigma=6` + `lut=y='190+62*val/255'`（0.75~0.99，上限 252，绝不到 255）+ multiply 0.32。
 
 ### 悬空门窗
 - 根因：门框 primitive 的 z 写错，悬在院子中间。门框/门梁必须贴墙落地并与墙体相接。

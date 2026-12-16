@@ -41,10 +41,11 @@ git log -1 --oneline
    快速检查（数值）：`light` 像素最大值区间应只来自 `0.40~1.0`；若出现成片 255 说明仍混入了 ndl 或旧版代码未生效。
 2. 若 P6 `edit.py` 需要叠加 gobo（分镜带 `light` 字段且 `gobo != false`），统一用：
    ```
-   [1:v]scale=W:H,format=gray,gblur=sigma=4,lut=y='168+84*val/255',format=gbrp[l]
-   [v][l]blend=all_mode=multiply:all_opacity=0.55:shortest=1,format=yuv420p
+   [1:v]scale=W:H,format=gray,gblur=sigma=6,lut=y='190+62*val/255',format=gbrp[l]
+   [v][l]blend=all_mode=multiply:all_opacity=0.32:shortest=1,format=yuv420p
    ```
-   注意：blend 前必须 `format=gbrp`（yuv420p 上做 multiply 会偏青绿）；`lut` 上限 252，不能到 255。
+   注意：blend 前必须 `format=gbrp`（yuv420p 上做 multiply 会偏青绿）；`lut` 上限 252，不能到 255；opacity 0.32 避免把「树影之外的受光地面」压成过曝亮斑。
+   - 若某镜逆光（低角度太阳/耀斑）出现地面过曝亮斑，调色链首加高光 roll-off `curves=all='0/0 0.8/0.78 1/0.96'`。
 
 ### C. 拼接卡顿（帧率 + 冻结末帧）
 1. **全链 25fps**：`drama_i2v.py`/i2v 生成结果若为 24fps，剪辑端 `conform_shot` 已改 `minterpolate(blend)`；新生成片段尽量直接 25fps（Wan `--fps 25`，帧数按 25fps 向上取整到 4n+1）。

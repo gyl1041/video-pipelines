@@ -59,7 +59,7 @@ python app/tools/blockout.py <ep>/blockout.json --out <ep>/blockout
 
 ## 光影：gobo 光斑叠加（编辑阶段）
 - `stage_blockout` 把每镜 `light-XX.png` 写进 storyboard 的 `light` 字段。
-- `stage_edit` 检测到 `light` 且 `gobo!=false`：遮罩先 `gblur=sigma=4` 柔化，再 `lut=y='168+84*val/255'`（压暗到 0.66~0.99，**上限绝不取 1.0**）→ `multiply` 0.55 叠加到该镜片段（光斑随空间/机位一致）。
+- `stage_edit` 检测到 `light` 且 `gobo!=false`：遮罩先 `gblur=sigma=6` 柔化，再 `lut=y='190+62*val/255'`（压暗到 0.75~0.99，**上限绝不取 1.0**）→ `multiply` 0.32 叠加到该镜片段（光斑随空间/机位一致，柔和不过曝）。
 - 树冠 `canopy` 投影出真实树叶光斑；太阳方位 `sun` 定死，光照方向所有机位一致。
 - 🔴 **light 图只允许是阴影遮罩**：不能混入 `ndl` 法线明暗——人物头球会被打成纯白「亮斑」，墙顶水平面会变成一条横向「亮线」（2026-12-16 修）。`previz` 可带 ndl 仅用于人工核对。
 
@@ -75,6 +75,7 @@ python app/tools/blockout.py <ep>/blockout.json --out <ep>/blockout
 ### 2) 画面中间的亮斑 / 亮线
 - 根因：`blockout.py` 的 light pass 乘了 `(0.25+0.75*ndl)` → 头球/墙顶水平面 ndl≈1 → 纯白球 + 横向亮带；gobo multiply 时它们不压暗、周围压暗，视觉上就是亮斑/亮线。
 - 修：`light = 0.40 + 0.60*blur(shadow_mask)`，只保留树冠投影；`previz` 单独保留 ndl；gobo lut 上限 252（见上）。
+- 补：调色链首加高光 roll-off `curves=all='0/0 0.8/0.78 1/0.96'`，压掉 i2v 逆光镜地面过曝亮斑。
 
 ### 3) 门窗悬空
 - 根因：手工摆门框 primitive 时 z 写错（门框悬在院子中间，离前墙 2.5m），深度图/Keyframe/最终画面里门框浮空。
