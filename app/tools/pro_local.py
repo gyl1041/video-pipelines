@@ -497,15 +497,25 @@ def stage_i2v(proj, sb, only, force):
                 raise SystemExit(f"[err] {sid} 时长 {dur:.1f}s > 3.4s：禁止静图镜头，请拆机位或改 i2v")
             n = max(2, int(math.ceil(dur * 25)))
             cam = sh.get("camera", "zoom_in")
-            if cam == "zoom_out":
-                z = f"zoompan=z='if(eq(on,0),1.08,max(zoom-0.0006,1.0))':d={n}:s=720x1280:fps=25"
-            elif cam == "settle":
-                # 单调缓推（禁止 sin 往返：会产生“倒放/循环”观感）
+            mv = cam.get("move", "") if isinstance(cam, dict) else str(cam)
+            ml = str(mv).lower()
+            durx = max(0.2, n / 25.0)
+            if "pull" in ml or "zoom_out" in ml:
+                z = f"zoompan=z='max(1.12-0.0009*on,1.0)':d={n}:s=720x1280:fps=25"
+            elif "pan_left" in ml or ("pan" in ml and "left" in ml):
+                z = f"crop=720:1280:x='(iw-ow)*(1-min(t/{durx:.2f},1))':y='(ih-oh)/2'"
+            elif "pan" in ml or "right" in ml or "left" in ml:
+                z = f"crop=720:1280:x='(iw-ow)*min(t/{durx:.2f},1)':y='(ih-oh)/2'"
+            elif "tilt" in ml:
+                z = f"crop=720:1280:x='(iw-ow)/2':y='(ih-oh)*(1-min(t/{durx:.2f},1))'"
+            elif "drift" in ml or "handheld" in ml or "micro" in ml:
+                z = f"crop=720:1280:x='(iw-ow)/2+7*sin(t*1.6)':y='(ih-oh)/2+5*sin(t*1.1)'"
+            elif "settle" in ml:
                 z = f"zoompan=z='min(1.0+0.0006*on,1.06)':d={n}:s=720x1280:fps=25"
-            else:
-                z = f"zoompan=z='min(zoom+0.0007,1.10)':d={n}:s=720x1280:fps=25"
+            else:  # push_in
+                z = f"zoompan=z='min(1.0+0.0009*on,1.12)':d={n}:s=720x1280:fps=25"
             run([FFMPEG, "-y", "-loglevel", "error", "-loop", "1", "-i", str(still),
-                 "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,{z},format=yuv420p",
+                 "-vf", f"scale=816:1450:force_original_aspect_ratio=increase,crop=816:1450,{z},format=yuv420p",
                  "-frames:v", str(n), "-c:v", "libx264", "-crf", "15", "-preset", "veryfast", str(raw)])
         else:
             frames = frames_for(dur, 25)

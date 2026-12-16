@@ -52,7 +52,7 @@
 | novel_close.py | 2239 | 9f6d881582 |
 | preview_compare.py | 2848 | 7a529c3177 |
 | preview_sample.py | 2159 | 5789fa0bbd |
-| pro_local.py | 54908 | 4cdfcf287d |
+| pro_local.py | 55566 | a3d15e759f |
 | prompt_builder.py | 16378 | f417a3fa44 |
 | prompt_templates.json | 6488 | dea05c5af4 |
 | qc.py | 3622 | 7ca152e2f1 |
