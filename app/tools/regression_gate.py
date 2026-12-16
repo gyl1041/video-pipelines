@@ -220,6 +220,38 @@ def main():
         gap_info = f"skip:{e}"
     add("INV-20", f"环境床可闻(间隙/底噪RMS≥{GAP_DB}dB)", not gap_bad, gap_info)
 
+    # ---- INV-16c 跨场景相邻镜亮度差 ≤ 18（场景切换不能明暗跳）
+    cross_bad = []
+    for (s1, a1, _), (s2, a2, _) in zip(shot_avgs, shot_avgs[1:]):
+        if scene_of.get(s1) != scene_of.get(s2) and abs(a2 - a1) > 18.0:
+            cross_bad.append(f"{s1}->{s2}:{a2-a1:+.1f}")
+    add("INV-16c", "跨场景亮度跳变≤18", not cross_bad, f"cross={cross_bad}")
+
+    # ---- INV-24 同场连续对话空白 ≤0.45s
+    gap_bad2 = []
+    for i, (s1, s2) in enumerate(zip(shots, shots[1:])):
+        if s1.get("dialogue") and s2.get("dialogue") and s1.get("scene") == s2.get("scene"):
+            d1 = float(s1.get("dur") or 0); sp1 = float(s1.get("speech") or 0)
+            va1 = float(s1.get("voice_at", 0.0 if s1.get("lipsync") else 0.12))
+            va2 = float(s2.get("voice_at", 0.0 if s2.get("lipsync") else 0.12))
+            gap = (d1 - (va1 + sp1)) + va2
+            if gap > 0.45:
+                gap_bad2.append(f"{s1.get('id')}->{s2.get('id')}:{gap:.2f}s")
+    add("INV-24", "同场对话空白≤0.45s", not gap_bad2, f"gaps={gap_bad2}")
+
+    # ---- INV-26 内心话不配口型
+    inner_bad = [s.get("id") for s in shots
+                 if s.get("narration_type") in ("inner", "inner_voice", "os") and s.get("lipsync")]
+    add("INV-26", "内心话不配口型(lipsync=false)", not inner_bad, f"bad={inner_bad}")
+
+    # ---- INV-08 换场景必须有桥接（转场卡或桥接镜），不能硬切
+    bridge_bad = []
+    for s1, s2 in zip(shots, shots[1:]):
+        if (s1.get("scene") or "") != (s2.get("scene") or ""):
+            if not (s1.get("transition_card") or s2.get("transition_card") or s1.get("bridge") or s2.get("bridge")):
+                bridge_bad.append(f"{s1.get('id')}->{s2.get('id')}")
+    add("INV-08", "换场景有桥接（转场卡/桥接镜）", not bridge_bad, f"hard_cuts={bridge_bad}")
+
     # ---- INV-03 同场光源/时辰一致
     bad_scene = []
     by_scene = {}

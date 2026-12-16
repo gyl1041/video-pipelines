@@ -192,6 +192,15 @@ def _tts_engine(sb):
     return str(os.environ.get("TTS_ENGINE") or sb.get("tts_engine") or "edge").lower()
 
 
+def _inner_voice_fx(wav):
+    """内心话处理：音色更沉（降 7% 速度→降调）、低通、轻混响、音量降一点。"""
+    tmp = wav.with_suffix(".inner.wav")
+    run([FFMPEG, "-y", "-loglevel", "error", "-i", str(wav), "-af",
+         "aresample=48000,asetrate=48000*0.93,atempo=1.0752,lowpass=f=6000,"
+         "aecho=0.8:0.6:50:0.18,volume=0.85", "-ar", "48000", "-ac", "1", str(tmp)])
+    tmp.replace(wav)
+
+
 def stage_tts(proj, sb, only, force):
     audio_dir = proj / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
@@ -235,6 +244,8 @@ def stage_tts(proj, sb, only, force):
             text = sh.get("dialogue") or sh.get("narration") or ""
             wav = audio_dir / f"{sid}.wav"
             if text and wav.exists():
+                if sh.get("narration_type") in ("inner", "inner_voice", "os") and not (audio_dir / f"{sid}.fx").exists():
+                    _inner_voice_fx(wav); (audio_dir / f"{sid}.fx").write_text("1")
                 dur = probe_dur(wav)
                 sh["speech"] = round(dur, 3)
                 pad = float(sh.get("pad", 0.55))
@@ -245,6 +256,7 @@ def stage_tts(proj, sb, only, force):
                 dur_total = float(sh.get("beat_dur", sh.get("dur", sh.get("min_dur", 2.2))))
             sh["dur"] = round(math.ceil(dur_total * 25) / 25, 3)
             log(f"{sid} 语音 {sh.get('speech', 0):.2f}s -> 镜头 {sh['dur']:.2f}s")
+        _tighten_dialogue(sb)
         save_sb(proj, sb)
         return
     for i, sh in enumerate(sb["shots"], 1):
@@ -254,6 +266,8 @@ def stage_tts(proj, sb, only, force):
         text = sh.get("dialogue") or sh.get("narration") or ""
         wav = audio_dir / f"{sid}.wav"
         if text:
+            if sh.get("narration_type") in ("inner", "inner_voice", "os") and wav.exists() and not (audio_dir / f"{sid}.fx").exists():
+                _inner_voice_fx(wav); (audio_dir / f"{sid}.fx").write_text("1")
             if wav.exists() and not force:
                 dur = probe_dur(wav)
             else:
@@ -274,10 +288,33 @@ def stage_tts(proj, sb, only, force):
             dur_total = float(sh.get("beat_dur", sh.get("dur", sh.get("min_dur", 2.2))))
         sh["dur"] = round(math.ceil(dur_total * 25) / 25, 3)
         log(f"{sid} 语音 {sh.get('speech', 0):.2f}s -> 镜头 {sh['dur']:.2f}s")
+    _tighten_dialogue(sb)
     save_sb(proj, sb)
 
 
 # ---------------------------------------------------------------- keyframes
+def _tighten_dialogue(sb):
+    """同场连续对话：上一镜说完到下一镜开口的空白压到 <=0.4s（避免对话中断/卡顿）。"""
+    shots = sb.get("shots", [])
+    for i, sh in enumerate(shots):
+        if not sh.get("dialogue") or i + 1 >= len(shots):
+            continue
+        nx = shots[i + 1]
+        if not nx.get("dialogue") or nx.get("scene") != sh.get("scene"):
+            continue
+        if sh.get("beat_hold"):
+            continue
+        post = float(sh.get("beat_after", 0.55))
+        pre_next = float(nx.get("beat_before", 0.0))
+        gap = post + pre_next
+        if gap > 0.4:
+            cut = gap - 0.4
+            sh["dur"] = round(max(1.0, float(sh["dur"]) - cut), 3)
+            sh["beat_after"] = round(max(0.0, post - cut), 3)
+            if pre_next > 0 and sh["beat_after"] == 0.0:
+                pass
+
+
 def stage_stills(proj, sb, only, force):
     from comfy_client import ComfyClient
     c = ComfyClient()
@@ -435,7 +472,8 @@ def stage_i2v(proj, sb, only, force):
             if cam == "zoom_out":
                 z = f"zoompan=z='if(eq(on,0),1.08,max(zoom-0.0006,1.0))':d={n}:s=720x1280:fps=25"
             elif cam == "settle":
-                z = f"zoompan=z='1.0+0.05*sin(PI*min(on/{n},1))':d={n}:s=720x1280:fps=25"
+                # 单调缓推（禁止 sin 往返：会产生“倒放/循环”观感）
+                z = f"zoompan=z='min(1.0+0.0006*on,1.06)':d={n}:s=720x1280:fps=25"
             else:
                 z = f"zoompan=z='min(zoom+0.0007,1.10)':d={n}:s=720x1280:fps=25"
             run([FFMPEG, "-y", "-loglevel", "error", "-loop", "1", "-i", str(still),
@@ -450,6 +488,9 @@ def stage_i2v(proj, sb, only, force):
                 frames = 81
             prompt = sh.get("i2v_prompt") or sh.get("prompt", "")
             neg = sh.get("i2v_neg") or (sh.get("neg") or "") + ", " + sb.get("style", {}).get("video_neg", "")
+            if sh.get("lipsync"):
+                prompt = prompt + "，人物外貌服装不变，站在原地，只有口型和细微表情变化，头肩稳定，视线不离对方，不新增物体，背景不变"
+                neg = neg + ", swaying, bouncing body, looking around, glancing sideways, turning head away, body morphing, extra limbs, objects appearing, background changing, walking"
             run([PY, WAN22, "--image", str(still), "--prompt", prompt, "--neg", neg.strip(", "),
                  "--size", sh.get("i2v_size", "720x1280"), "--frames", str(frames),
                  "--steps", str(sh.get("i2v_steps", 8)), "--cfg", "1.0", "--shift", "8",
@@ -812,6 +853,7 @@ def _match_exposure(proj, sb, norm_files):
     """场景级曝光匹配：同场每镜亮度对齐到场景中位数（INV-16），并做片内亮度抖动平滑。"""
     import statistics
     shots = sb["shots"]
+    scene_of = {sidx(s, i): (s.get("scene") or "scene_01") for i, s in enumerate(shots, 1)}
     avgs = {}
     for i, (sh, nf) in enumerate(zip(shots, norm_files), 1):
         a = _luma_avg(nf)
@@ -843,6 +885,35 @@ def _match_exposure(proj, sb, norm_files):
             except Exception:
                 run([FFMPEG, "-y", "-loglevel", "error", "-i", str(tmp), "-c", "copy", str(nf)])
             log(f"曝光匹配 {sid}: {a:.1f} -> {target:.1f} (brightness {b:+.3f})")
+    # 第二遍：跨场景相邻镜亮度差 >18 时，把后一镜往中间拉（避免场景切换“明暗闪动”）
+    order = [sidx(sh, i) for i, sh in enumerate(shots, 1)
+             if not sh.get("transition_card") and sidx(sh, i) in avgs]
+    pred = {}
+    for sid in order:
+        # 用当前文件重新量一次（第一遍可能已改过）
+        nf = proj / "clips" / f"norm-{sid}.mp4"
+        cur = _luma_avg(nf)
+        if cur is not None:
+            pred[sid] = cur
+    for s1, s2 in zip(order, order[1:]):
+        if scene_of.get(s1) == scene_of.get(s2):
+            continue
+        d = pred.get(s2, 0) - pred.get(s1, 0)
+        if abs(d) <= 18.0:
+            continue
+        adj = -(d - (18.0 if d > 0 else -18.0)) / 255.0 * 1.05
+        adj = max(-0.12, min(0.12, adj))
+        nf = proj / "clips" / f"norm-{s2}.mp4"
+        tmp = proj / "clips" / f"norm-{s2}.xsc.mp4"
+        run([FFMPEG, "-y", "-loglevel", "error", "-i", str(nf),
+             "-vf", f"eq=brightness={adj:.4f},deflicker=size=12:mode=am",
+             "-c:v", "libx264", "-crf", "19", "-preset", "medium", "-pix_fmt", "yuv420p", str(tmp)])
+        try:
+            tmp.replace(nf)
+        except Exception:
+            run([FFMPEG, "-y", "-loglevel", "error", "-i", str(tmp), "-c", "copy", str(nf)])
+        pred[s2] = pred[s2] + adj * 255 / 1.05
+        log(f"跨场亮度拉平 {s1}->{s2}: delta={d:+.1f} -> 调整 {adj:+.3f}")
     log("曝光匹配完成: " + ", ".join(f"{k}={v:.0f}" for k, v in avgs.items()))
 
 
@@ -874,7 +945,7 @@ def stage_edit(proj, sb):
             slowed = True
         # 帧率归一：24→25 / 慢放后 用 minterpolate(blend) 补帧，不用 fps 滤镜的重复帧（每秒一次的顿挫）
         if slowed or (fps_src > 0 and abs(fps_src - FPS) > 0.01):
-            parts.append(f"minterpolate=fps={FPS}:mi_mode=blend")
+            parts.append(f"minterpolate=fps={FPS}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1")
         else:
             parts.append(f"fps={FPS}")
         parts.append("deflicker=size=20:mode=am")  # INV-16 片内亮度抖动平滑
