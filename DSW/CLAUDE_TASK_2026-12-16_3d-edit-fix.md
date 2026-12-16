@@ -87,3 +87,59 @@ ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_r
 - 用 1 个 demo 镜头/项目验证上述 4 条全部通过；
 - 把 DSW 侧新增/修改（尤其 `lipsync.py` 音频补长）提交 PR 到 `gyl1041/video-pipelines`，说明改了什么、验证输出（日志/数值）；
 - 如 DSW 上项目有 `blockout.json` 悬空告警，修完几何后重跑 `blockout` 并把修复后的 `blockout.json` 一并提交。
+
+
+---
+
+## 4. 3D 灰模渲染器已入库 + DSW 工具版本映射（重要）
+
+### 4.1 渲染器在哪
+- 已入库：**`app/tools/blockout.py`**（纯 numpy + Pillow，无第三方 3D 依赖，Linux/Windows 通用），同本地 Windows 版一致。
+- 输入 `blockout.json`（primitives + cameras + sun + canopy）→ 每镜输出 `depth-*.png` / `normal-*.png` / `light-*.png`（gobo 遮罩）/ `previz-*.png`。
+- 用法：
+  ```bash
+  /mnt/workspace/venvs/av/bin/python app/tools/blockout.py <ep>/blockout.json --out <ep>/blockout
+  ```
+- 渲染日志出现 `[warn] 悬空几何` 必须修 `blockout.json` 后重跑（规则见本文 A 节）。
+- 管线接入还差一步：P6 `short_drama.py` 目前**没有** `blockout` 阶段（`JIMENG_PRO_STAGES = ["script","audio","plates","stills","i2v","dc","lipsync","edit","qc"]`），`make_keyframes.py` 虽有 `--control depth` 与 per-shot `control` 字段，但还没有把 blockout 输出自动接进 storyboard；`edit.py` 也还没接 `light` gobo。**这些由 DSW Claude 按 4.3 实现**。
+
+### 4.2 本地（8G）与 DSW（A10 24G）工具版本映射
+本地 demo（`pro_local.py`）与 DSW P6 追求的是**同一条流水线原则**，但 DSW 上是**升级款模型/工具**——不要照搬本地脚本，用 DSW 对应工具并套用同样的规则：
+
+| 步骤 | 本地 8G 参考实现 | DSW P6 对应工具（升级款） | 必须保持一致的行为 |
+|---|---|---|---|
+| 3D 灰模 | `blockout.py` | **`app/tools/blockout.py`（同一份）**，需新增 P6 `blockout` 阶段 | light=纯阴影遮罩；悬空校验；depth_near/far 优先 |
+| 关键帧 | `pro_local.depth_txt2img`（Juggernaut-XL SDXL + ControlNet-depth + IP-Adapter FaceID + 场景母版） | **`make_keyframes.py`**（SDXL 底模由 `.env` 决定，如 `illustrious_xl`；per-shot `control:{type:"depth",image:...}`；`cn_strength` 默认 **0.5**） | 全景/中景挂 depth；**近景特写（close/medium close）不上 depth，FaceID 直出**；`cn_strength` 0.45~0.55，别调高 |
+| 图生视频 | `wan22_5b_i2v.py`（Wan2.2 **TI2V-5B**，8 步 Turbo LoRA，720×1280，**25fps**） | **`drama_i2v.py`**（Wan2.2 **A14B** high/low 双专家，4 步 lightx2v，720×1280，**25fps**） | 输出 25fps；帧数 `ceil(dur*25)` 对齐 4n+1（≥镜头时隙）；提示词闭口 |
+| 口型 | LatentSync **1.5（256）** | **LatentSync 1.6（512）**（`stage2_512.yaml`） | 推理前音频 `apad -t <shot.duration>` 补到整镜时隙；口型镜不慢放 |
+| 剪辑/光斑/调色 | `pro_local.stage_edit` | **`edit.py`**（`conform_shot` + `retro_film_dark` + 新增 gobo） | minterpolate(blend) 帧率归一；gobo 参数(4.3)；高光 roll-off |
+| 配音/音效 | `pro_local.stage_tts`（edge-tts 逐句） | **`pro_audio.py`**（drama_tts + 节拍重定时 + SFX/BGM 混音） | 口型镜 voice_at=0；其余 0.12；镜头时长=语音+pad |
+
+### 4.3 P6 接入实现规格（DSW Claude 照此改代码）
+
+1. **`app/tools/short_drama.py`**：`JIMENG_PRO_STAGES` 在 `plates` 之后、`stills` 之前插入 `"blockout"`。
+   - 阶段逻辑：若 `<ep>/blockout.json` 存在 → 跑 `blockout.py <ep>/blockout.json --out <ep>/blockout`；捕获 stdout 中 `[warn] 悬空几何` 并记日志（默认 fail，`--allow-floating` 可放行）；然后回写 `storyboard.json`：
+     - 每个分镜：`sh["control"] = {"type":"depth","image":"blockout/depth-<sid>.png"}`（仅当 depth 文件存在且该镜不是特写；特写镜写 `sh["depth_skip"]=True`）
+     - `sh["light"] = "blockout/light-<sid>.png"`（存在时有）
+     - `sh["cn_strength"] = sh.get("cn_strength", 0.5)`
+   - 无 `blockout.json` 的项目自动跳过该阶段（向后兼容）。
+2. **`app/tools/make_keyframes.py`**：
+   - 读取 shot 的 `control`（已有）+ `cn_strength`；把 ControlNet 的 `strength` 从硬编码 0.6 改为 `float(sh.get("cn_strength", 0.5))`；`control_meta` 同步记录。
+   - 特写镜（`shot_size` 含 close 或 `depth_skip`）即使有 `control` 也不挂 depth。
+   - 底模/风格走 DSW `.env`，不要写死 Juggernaut（DSW 可用更高级底模）。
+3. **`app/tools/edit.py`**：
+   - `conform_shot` 增加可选 `gobo_img` 参数：传入时改走 `-filter_complex`，在 grade 之前按以下顺序叠 gobo（**必须 gbrp 上 blend，避免 yuv420p multiply 偏青绿**）：
+     ```
+     [1:v]scale=W:H,format=gray,gblur=sigma=6,lut=y='190+62*val/255',format=gbrp[l];
+     [0:v]<现有 vf 到 format=gbrp>[v];[v][l]blend=all_mode=multiply:all_opacity=0.32[o]
+     ```
+     仅当 `sh.get("light")` 存在且 `sh.get("gobo", True)` 时启用；`sh["gobo"]=false` 可关。
+   - 调色（`retro_film_dark` 或全局 grade）首加高光 roll-off：`curves=all='0/0 0.8/0.78 1/0.96'`，压逆光镜过曝亮斑。
+4. **`app/tools/lipsync.py`**：推理前生成临时 wav：`ffmpeg -y -i <audio> -af apad -t <shot.duration> -ar 48000 -ac 1 <tmp>`，把 `<tmp>` 喂给 LatentSync；`trim_clip` 只保留 ≤2 帧 tpad 兜底。
+5. **`app/tools/pro_qc.py`**（可选加项）：重复帧检查（解码后相邻帧 MAD<0.15 的帧数应为 0，切点允许 ≤2）；`light-*.png` 无 >250 纯白块/横线；门框等悬空校验。
+
+### 4.4 验收标准（与本地 demo 一致，作为 DSW 交付门槛）
+- 成片 `1080x1920 / 25fps`，全片**重复帧数=0**（切点 ≤2 帧容差）。
+- `blockout.py` 日志无 `[warn] 悬空几何`；`previz/depth` 中门窗贴墙落地。
+- `light-*.png` 无纯白亮斑/横向亮线；成片逆光镜地面无过曝纯白块。
+- P6 现有 16 项 `pro_qc` 仍全部 PASS。
