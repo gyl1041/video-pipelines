@@ -23,6 +23,7 @@
   - vLLM `http://127.0.0.1:8000/v1`（写剧本，OpenAI 兼容）
 - 环境变量集中在 `.env`（模板 `deploy/env.example`）
 - DSW 独立安装流程与全参数记录：`DSW/README.md`、`DSW/MODELS.md`（33 模型/76.6 GiB）、`DSW/PIPELINE_AND_PARAMS.md`；模型机器清单 `deploy/models.manifest`；一键 `bash deploy/install_cloud_all.sh`
+- 2026-12-16 DSW 侧修复任务：`DSW/CLAUDE_TASK_2026-12-16_3d-edit-fix.md`（3D 灰模光斑/悬空几何/拼接帧率/口型音频补长）
 - 短视频/短剧唯一流程：**P6 `jimeng_pro`**（`app/tools/short_drama.py`，默认即 P6，旧 `shots.json` 会直接报错）；旧 P4/P5 独立入口已删除，不要回退。
 
 ## 四条流水线（对应 skill）

@@ -289,3 +289,17 @@ out/{final.mp4, audio/, qc-report.md, masks/, gens/}
 - 角色 LoRA 未训练/未验证；当前 P5 使用 IP-Adapter Plus + ref 图，双人镜只挂单 ref 时另一角色仍可能漂移。
 - 模板内置《宅斗》为演示脚本，不得未经用户确认直接正式生产。
 - 未覆盖/删除用户旧 ep01 或既有成片。
+
+---
+
+## 7. 2026-12-16 修订：3D 灰模 / 拼接 / 光斑（P6 同步项）
+
+- **3D 灰模 `app/tools/blockout.py`**
+  - `light-XX.png` = 仅树冠投影的 gobo 遮罩（`0.40 + 0.60*blur(shadow_mask)`），**不再混入 ndl 法线明暗**（避免头球亮斑 / 墙顶亮线）；`previz` 才用 ndl。
+  - 新增 `check_floating()`：`min.y>0.05` 且 ±0.05 内不接触其它 primitive 的 box/sphere 打印 `[warn] 悬空几何`；有告警必须修 `blockout.json`（门窗框贴墙落地）。
+  - 深度归一：优先 `depth_near/depth_far` 场景级固定值，缺省才用帧内 2%~98%。
+- **剪辑 `app/tools/edit.py`**
+  - `conform_shot()`：帧率不一致（如 24→25）或慢放片段用 `minterpolate=fps=FPS:mi_mode=blend` 补帧，替代 `fps` 滤镜的重复帧顿挫。
+  - 口型镜不做慢放（声画同步优先）；片段短于时隙先由 lipsync 阶段用 `apad -t <duration>` 把音频补到整镜时隙，剪辑端 `tpad clone` 只作 ≤2 帧兜底。
+- **口型 `app/tools/lipsync.py`（DSW 待实现）**：LatentSync 输出长度=音频长度，比时隙短 ~0.5s 会造成切点冻结卡顿 → 推理前把音频补到 shot `duration`。
+- 任务说明与验证清单：`DSW/CLAUDE_TASK_2026-12-16_3d-edit-fix.md`。

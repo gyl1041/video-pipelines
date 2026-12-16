@@ -443,7 +443,7 @@ D:\APP\python\python.exe E:\AI\engines\autovideo\tools\i2v_gen.py <video.json> -
 
 ### 工具 `blockout.py`（纯 numpy，无第三方 3D 依赖）
 - 输入 `blockout.json`（`primitives` 几何体 + `cameras` 每镜机位 + 可选 `sun`/`canopy` 树冠小球）
-- 输出每镜：`depth-XX.png`（近白远黑，喂 ControlNet-depth）、`normal-XX.png`、`light-XX.png`（太阳 + 树冠投影的受光图）、`previz-XX.png`（人工核对机位）
+- 输出每镜：`depth-XX.png`（近白远黑，喂 ControlNet-depth）、`normal-XX.png`、`light-XX.png`（**仅树冠投影的 gobo 遮罩** 0.40~1.0，不含法线明暗）、`previz-XX.png`（人工核对机位）
 ```powershell
 D:\APP\python\python.exe E:\AI\pipelines\autovideo\tools\blockout.py <项目>\blockout.json --out <项目>\blockout
 ```
@@ -458,7 +458,7 @@ D:\APP\python\python.exe E:\AI\pipelines\autovideo\tools\blockout.py <项目>\bl
 
 ### 光影：gobo 光斑叠加（编辑阶段）
 - `blockout` 输出 `light-XX.png`（受光图），`stage_blockout` 自动写进 `storyboard` 每镜 `light` 字段。
-- `stage_edit` 检测到 `light` 且 `gobo!=false` → 把受光图 remap 到 0.62~1.0 再 **multiply** 叠加到该镜片段（光斑/明暗随空间一致、跟机位走）。
+- `stage_edit` 检测到 `light` 且 `gobo!=false` → 先 `gblur=sigma=4` 再 `lut 0.66~0.99`（上限 252 不过曝）后 **multiply** 0.55 叠加到该镜片段（光斑/明暗随空间一致、跟机位走）。
 - 树冠用 `canopy`（一簇小球）投影出真实树叶光斑；太阳方位在 `sun` 里定死，所有机位光照方向天然一致。
 
 ### 同期修的三个硬 bug（已写入流水线，勿再犯）
@@ -469,3 +469,22 @@ D:\APP\python\python.exe E:\AI\pipelines\autovideo\tools\blockout.py <项目>\bl
 ### 多角色同镜不乱（本地 8G 现实）
 - Wan2.2 5B 无多主体参考，只能：**地区提示（Attention Couple）** 或 **分层合成**（各角色分图再遮罩合成）。
 - 复杂打斗/物理落地/真实影子跟动 = 需云端大模型（Kling/Seedance）或 2D 骨骼（Live2D/Spine），本地做不到。
+
+---
+
+## ⑩ 拼接卡顿 / 亮斑亮线 / 悬空门窗 修复（2026-12-16 定稿，流水线冻结）
+
+### 拼接卡顿（三处根因，全修）
+1. **口型片段比时隙短 ~0.5s**（LatentSync 输出=语音长度）→ 末尾冻结末帧卡顿。修：`stage_lipsync` 先用 `ffmpeg -af apad -t <shot.dur>` 把 `audio/{sid}.wav` 补到整镜时隙再喂 LatentSync。
+2. **24fps 片段硬转 25fps**（`fps=25` 滤镜每秒重复 1 帧）→ 全链统一 **25fps**：Wan `--fps 25`、静帧 `zoompan fps=25`、`frames_for` 向上取整到 4n+1（≥时隙）；旧 24fps 片源在 `stage_edit` 用 `minterpolate=fps=25:mi_mode=blend` 补帧（不要用 fps 滤镜重复帧）。
+3. **片段略短就 `tpad clone` 冻结** → 非口型镜先 `setpts` 慢放 ≤1.15x + `minterpolate(blend)`；口型镜保持原速（声画同步优先）。
+
+### 亮斑 / 亮线
+- 根因：`blockout.py` 的 light pass 混入 `(0.25+0.75*ndl)` → 人物头球=纯白球（亮斑），墙顶水平面=横向亮线。
+- 修：`light = 0.40 + 0.60*blur(树冠阴影)`，只当 gobo 遮罩；`previz` 才用 ndl。
+- `stage_edit` gobo：`gblur=sigma=4` + `lut=y='168+84*val/255'`（上限 252，绝不到 255）+ multiply 0.55。
+
+### 悬空门窗
+- 根因：门框 primitive 的 z 写错，悬在院子中间。门框/门梁必须贴墙落地并与墙体相接。
+- `blockout.py` 新增 `check_floating()`：任何 `min.y>0.05` 且 ±0.05 内不接触其它 primitive 的 box/sphere 打印 `[warn] 悬空几何`，**有 warn 必须改几何再出图**。
+- 规范：门/窗/门框的 min.z 必须落在墙厚区间内（贴墙），立柱 min.y=0。

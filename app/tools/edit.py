@@ -108,13 +108,20 @@ def conform_shot(src, dst, target_dur, head_frames=TRIM_HEAD, tail_frames=TRIM_T
     core = max(0.2, dur - h - t)
     # 片段比目标短：轻微慢放（setpts 拉长），比冻结末帧自然；过长则直接裁切
     vf = []
+    slowed = False
     if core < target_dur - 0.02:
         factor = min(1.6, target_dur / core)
         vf.append(f"setpts={factor:.4f}*PTS")
         eff = core * factor
+        slowed = True
     else:
         eff = core
-    vf.append(f"fps={FPS},scale={W}:{H}:force_original_aspect_ratio=decrease,"
+    # 帧率归一：24→25（或慢放后）用 minterpolate(blend) 补帧，避免 fps 滤镜每秒重复一帧的顿挫
+    if slowed or abs(fps - FPS) > 0.01:
+        vf.append(f"minterpolate=fps={FPS}:mi_mode=blend")
+    else:
+        vf.append(f"fps={FPS}")
+    vf.append(f"scale={W}:{H}:force_original_aspect_ratio=decrease,"
               f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1")
     if eff < target_dur - 0.02:
         vf.append(f"tpad=stop_mode=clone:stop_duration={target_dur - eff + 0.1:.3f}")

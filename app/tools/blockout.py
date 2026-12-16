@@ -108,6 +108,67 @@ def _shadow_mask(pts, canopy, sun, sun_strength=1.0, soft=0.0):
     return (lit * sun_strength).astype(np.float32)
 
 
+def _box_blur_safe(a, r=2):
+    if r <= 0:
+        return a.astype(np.float32)
+    k = 2 * r + 1
+    x = np.pad(a.astype(np.float32), ((r, r), (r, r)), mode="edge")
+    cs = np.cumsum(x, axis=0)
+    cs = np.vstack([np.zeros((1, cs.shape[1]), np.float32), cs])
+    y = (cs[k:] - cs[:-k]) / k
+    cs = np.cumsum(y, axis=1)
+    cs = np.hstack([np.zeros((cs.shape[0], 1), np.float32), cs])
+    z = (cs[:, k:] - cs[:, :-k]) / k
+    return z.astype(np.float32)
+
+
+def check_floating(prims, tol=0.05):
+    """检测悬空几何：底面高于地面且不与任何其它 primitive 接触的 box/sphere。
+    悬空的门窗/框体在深度图里会被 SDXL 画成漂浮物，建 blockout 时必须避免。"""
+    warn = []
+
+    def overlaps(a, b, pad=tol):
+        return (a[0] <= b[3] + pad and a[3] >= b[0] - pad and
+                a[2] <= b[5] + pad and a[5] >= b[2] - pad)
+
+    for i, p in enumerate(prims):
+        if p["type"] == "box":
+            mn, mx = p["min"], p["max"]
+            if mn[1] <= tol:
+                continue  # 落地
+            iv = (mn[0], mx[0], mn[1], mx[1], mn[2], mx[2])
+            touch = False
+            for j, q in enumerate(prims):
+                if j == i:
+                    continue
+                if q["type"] == "box":
+                    qmn, qmx = q["min"], q["max"]
+                    qiv = (qmn[0], qmx[0], qmn[1], qmx[1], qmn[2], qmx[2])
+                    if overlaps(iv, qiv) and qmn[1] <= mx[1] + tol and qmx[1] >= mn[1] - tol:
+                        touch = True; break
+                elif q["type"] == "sphere":
+                    c, r = q["c"], float(q["r"])
+                    if (mn[0] - tol <= c[0] <= mx[0] + tol and mn[2] - tol <= c[2] <= mx[2] + tol
+                            and mn[1] - tol <= c[1] + r and c[1] - r <= mx[1] + tol):
+                        touch = True; break
+            if not touch:
+                warn.append(f"primitive #{i} box 悬空: min={mn} max={mx} (底面无接触)")
+        elif p["type"] == "sphere":
+            c, r = p["c"], float(p["r"])
+            if c[1] - r > tol:
+                touch = False
+                for j, q in enumerate(prims):
+                    if j == i or q["type"] != "box":
+                        continue
+                    qmn, qmx = q["min"], q["max"]
+                    if (qmn[0] - tol <= c[0] <= qmx[0] + tol and qmn[2] - tol <= c[2] <= qmx[2] + tol
+                            and qmn[1] - tol <= c[1] + r and c[1] - r <= qmx[1] + tol):
+                        touch = True; break
+                if not touch:
+                    warn.append(f"primitive #{i} sphere 悬空: c={c} r={r:.3f}")
+    return warn
+
+
 def render(prims, cam, out_dir, sid, sun=None, canopy=None):
     w, h = int(cam.get("w", 832)), int(cam.get("h", 1216))
     ro = np.array(cam["pos"], dtype=np.float32)
@@ -128,7 +189,10 @@ def render(prims, cam, out_dir, sid, sun=None, canopy=None):
     d = np.where(np.isfinite(zbuf), zbuf, far)
     # 深度归一化（按帧内 2%~98% 拉伸，近=白 远=黑，ControlNet depth 约定）
     fin = np.isfinite(zbuf)
-    if fin.any():
+    if cam.get("depth_near") is not None and cam.get("depth_far") is not None:
+        # 场景级固定归一（跨机位一致，远景/近景结构都不丢）
+        lo, hi = float(cam["depth_near"]), float(cam["depth_far"])
+    elif fin.any():
         lo, hi = np.percentile(d[fin], [2, 98])
     else:
         lo, hi = 0.0, far
@@ -171,15 +235,19 @@ def render(prims, cam, out_dir, sid, sun=None, canopy=None):
             zs = np.minimum(zs, t)
         Ps = (ro[None, None, :] + ds * np.where(np.isfinite(zs), zs, far)[:, :, None]).reshape(-1, 3)
         lit = _shadow_mask(Ps, canopy or [], sv).reshape(sh2, sw)
-        # 按法线与太阳的夹角做明暗（面朝光更亮）
+        # light-XX.png = 仅「树冠投影 + 柔和阴影」的 gobo 遮罩（后期只做 multiply 压暗）。
+        # 🔴 不能混入 ndl 法线明暗：人物头球 / 墙顶水平面会被打成纯白「亮斑/亮线」（2026-12-16 修）。
+        lit_s = _box_blur_safe(lit, r=3)
+        light = np.clip(0.40 + 0.60 * lit_s, 0, 1)
+        light_img = Image.fromarray((255 * light).astype(np.uint8), "L").resize((w, h))
+        light_img.save(out_dir / f"light-{sid}.png")
+        # previz 仍带 ndl 才能看清立体感（只进 previz，不进 light）
         Nn = np.array(Image.fromarray(normal_img).resize((sw, sh2)), dtype=np.float32) / 127.5 - 1.0
         ndl = np.clip(np.sum(Nn * sv[None, None, :], axis=2), 0.0, 1.0)
-        light = np.clip(0.25 + 0.75 * ndl, 0, 1) * lit
-        light_img = Image.fromarray((255 * np.clip(light, 0, 1)).astype(np.uint8), "L").resize((w, h))
-        light_img.save(out_dir / f"light-{sid}.png")
-        # previz：用光照着色
+        pv = np.clip(0.25 + 0.75 * ndl, 0, 1) * lit_s
+        pv_img = Image.fromarray((255 * pv).astype(np.uint8), "L").resize((w, h))
         col = np.full((h, w, 3), 18, dtype=np.uint8)
-        L = np.asarray(light_img, dtype=np.float32) / 255.0
+        L = np.asarray(pv_img, dtype=np.float32) / 255.0
         for i, p in enumerate(prims):
             m = idx == i
             if not m.any():
@@ -209,6 +277,9 @@ def main():
     args = ap.parse_args()
     spec = json.loads(Path(args.blockout).read_text(encoding="utf-8"))
     prims = spec["primitives"]
+    warn = check_floating(prims)
+    for wmsg in warn:
+        log(f"[warn] 悬空几何: {wmsg}")
     cams = spec["cameras"]
     sun = spec.get("sun")
     canopy = spec.get("canopy") or []

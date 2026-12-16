@@ -36,7 +36,7 @@
 |---|---|
 | `depth-XX.png` | 近白远黑，喂 ControlNet-depth |
 | `normal-XX.png` | 法线（+X→R +Y→G +Z→B），可选后续法线 ControlNet |
-| `light-XX.png` | 受光图（太阳 + 树冠投影），后期叠加 gobo |
+| `light-XX.png` | **gobo 遮罩**（只含树冠投影/柔和阴影，0.40~1.0；**不含**法线明暗），后期 multiply |
 | `previz-XX.png` | 光照着色预览，人工核对机位/构图 |
 
 ```bash
@@ -59,8 +59,27 @@ python app/tools/blockout.py <ep>/blockout.json --out <ep>/blockout
 
 ## 光影：gobo 光斑叠加（编辑阶段）
 - `stage_blockout` 把每镜 `light-XX.png` 写进 storyboard 的 `light` 字段。
-- `stage_edit` 检测到 `light` 且 `gobo!=false`：受光图 remap 到 0.62~1.0 → **multiply** 叠加到该镜片段（光斑随空间/机位一致）。
+- `stage_edit` 检测到 `light` 且 `gobo!=false`：遮罩先 `gblur=sigma=4` 柔化，再 `lut=y='168+84*val/255'`（压暗到 0.66~0.99，**上限绝不取 1.0**）→ `multiply` 0.55 叠加到该镜片段（光斑随空间/机位一致）。
 - 树冠 `canopy` 投影出真实树叶光斑；太阳方位 `sun` 定死，光照方向所有机位一致。
+- 🔴 **light 图只允许是阴影遮罩**：不能混入 `ndl` 法线明暗——人物头球会被打成纯白「亮斑」，墙顶水平面会变成一条横向「亮线」（2026-12-16 修）。`previz` 可带 ndl 仅用于人工核对。
+
+## 2026-12-16 修订：拼接卡顿 / 亮斑亮线 / 悬空门窗（流水线冻结版）
+
+### 1) 镜头拼接卡顿（三处根因，全修）
+| 根因 | 现象 | 修法 |
+|---|---|---|
+| 口型片段比镜头时隙短 ~0.5s（LatentSync 输出=语音长度） | 台词镜末尾冻结末帧 0.4~0.5s，切点处明显卡顿 | `stage_lipsync` 先把 `audio/{sid}.wav` 用 `apad -t <shot.dur>` 补到整镜时隙再喂 LatentSync → 输出=整镜时长 |
+| 24fps 片段硬转 25fps 时间线（`fps=25` 滤镜） | 每 24 帧重复一帧（每秒一次微顿挫） | 生成端统一 **25fps**（Wan `--fps 25`、静帧 zoompan `fps=25`、`frames_for` 按 25fps 向上取整到 4n+1）；旧片源在 `stage_edit` 用 `minterpolate=fps=25:mi_mode=blend` 补帧（不是 `fps` 重复帧） |
+| 片段略短于时隙时 `tpad clone` 直接冻结 | 末尾静止 | 非口型镜先 `setpts` 轻微慢放（≤1.15x）再 `minterpolate(blend)` 插帧；口型镜保持原速（声画同步优先），仅剩 1~2 帧时 tpad |
+
+### 2) 画面中间的亮斑 / 亮线
+- 根因：`blockout.py` 的 light pass 乘了 `(0.25+0.75*ndl)` → 头球/墙顶水平面 ndl≈1 → 纯白球 + 横向亮带；gobo multiply 时它们不压暗、周围压暗，视觉上就是亮斑/亮线。
+- 修：`light = 0.40 + 0.60*blur(shadow_mask)`，只保留树冠投影；`previz` 单独保留 ndl；gobo lut 上限 252（见上）。
+
+### 3) 门窗悬空
+- 根因：手工摆门框 primitive 时 z 写错（门框悬在院子中间，离前墙 2.5m），深度图/Keyframe/最终画面里门框浮空。
+- 修：门框/门梁必须落在墙洞口（贴墙、落地、与墙体相接）；`blockout.py` 新增 `check_floating(prims)`，渲染时自动打印 `[warn] 悬空几何: primitive #i ...`，**出现 warn 必须修几何后再出图**。
+- 规则：任何 `min.y > 0.05` 的 box / 悬空 sphere，必须与其它 primitive 有接触（±0.05 容差），否则视为悬空。
 
 ## 同期修的三个硬 bug
 1. **口型提前 120ms**：lipsync 镜 `voice_at=0`（嘴/声/字幕对齐）；旁白镜才 0.12。

@@ -4,6 +4,7 @@
 > 本文是独立完整的 DSW 部署手册；配套：
 > - [MODELS.md](MODELS.md)：33 个模型文件（76.6 GiB）总清单、来源、改名、软链与 sha 校验
 > - [PIPELINE_AND_PARAMS.md](PIPELINE_AND_PARAMS.md)：P6 改造内容、P5/cinema-v2 工具链、全部详细参数与阈值
+> - [CLAUDE_TASK_2026-12-16_3d-edit-fix.md](CLAUDE_TASK_2026-12-16_3d-edit-fix.md)：DSW 侧待实现/验证的 3D 灰模·拼接·光斑修复任务
 >
 > 历史最短手册仍保留在 `deploy/DSW.md`、`deploy/QUICKSTART_DSW.md`，其中旧模型清单已被本文与 `deploy/models.manifest` 取代。
 
