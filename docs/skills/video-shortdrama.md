@@ -553,3 +553,30 @@ python app/tools/blockout_gen.py <ep_dir> --force   # 按 scene location 选模�
 - 分镜产出 `storyboard.json` 后用 `app/tools/h3drama/storyboard_bridge.py` 转成 `shots_spec_bridge.json` + `assets_spec_bridge.json`，过 `spec_gate.py` 硬门禁（画面左/右、轴线、承接、枪口指向、人群差异、禁穿模、因果 cause）。
 - 画面与视频：krea2 关键帧（`assets_batch.py`）→ MiniMax H3 视频（`h3_run.py`，480×864 24fps 原生带声音）→ `assemble.py` 拼接。
 - 完整说明：`docs/guides/novel-to-video-pipeline.md`、`docs/pipelines/P7-h3drama.md`、`docs/guides/shuohao-storyboard-integration.md`。
+
+
+---
+
+## 更新 2026-12-18 22:30 · h3drama v6（写实漫剧·专业流程，用户锁定版）
+
+> 规则全文：`app/tools/h3drama/PIPELINE_RULES.md`（R1–R11，锁定不可跳过/擅改）
+> 白话流程：`docs/pipelines/P8-h3drama-v6-白话版.md`；技术版：`docs/pipelines/P8-h3drama-v6.md`
+
+**流程（固定）**：plan → scenes → props → quads_ref → prompts → video(Ref2V) → assemble
+
+- **分工**：shuohao(7 skill) 只管 大纲/角色/场景/道具/剧本/站位/分镜 + 提示词/关键词/门禁；出图=krea2，出视频=H3 参考生视频。
+- **画风**：全流程写实电影感；prompt 禁用「国漫/2D/二次元/动漫」字样。
+- **资产图**：
+  - 定妆图 `charrefs/sheet01-07.png`（krea2 双采，写实四视图）
+  - 场景图 `sceneviews/S0x_{front,side,far}.png`（4 场景×3=12，无人无字；**同场景同图**，sceneIndex→S0x 不重出）
+  - 道具图 `props/P0x_<名>.png`（白底、无人无手）
+- **四宫格（quads_ref/）**：`v6_quad_ref.py`，krea2 双图编辑（api05_double）：图1=该场景 front；图2=设定参考板（上排出场角色定妆图横拼 + 下排该段道具图）。
+  - 四格 = 一段分镜的 4 个**独立**关键帧：景别至少含 远景/全景+特写+中景；机位/朝向不同；站位按 blocking；角色固定；场景统一；
+  - 禁止：两格雷同、一图切两半、跨格延续、格内 P01–P04 编号文字；只用于推提示词，不进成片、不管竖屏。
+  - 兜底：4 格分开生成（05 单图编辑）→ 代码拼 2×2 加黑线。
+- **提示词（prompts_v6.json）**：LLM（LiteLLM :4000 pipe-brain=M4；max_tokens 4000~12000；空 content+finish=length → 轮换 pipe-fast/mm-m4/mm-deepseek）；输入=quads_plan 四格 + 原 h3Prompt（台词/音效/时间）+ blocking。
+- **视频（clips_ref2v/）**：`h3_ref2v_run.py`，模板 `templates/h3_ref2v_api.json`（`MiniMaxH3ReferenceToVideo`，`ref_images` 必须接线），480×864 24fps 带音频。
+  - 每段参考图 = 出场角色定妆图(≤3) + 该场景 front/side/far + 该段道具图；prompt 头部自动加参考图说明；时长=段 cuts seconds 和 → `h3lib.length_for()`。
+- **首帧彻底废弃**：不再生成 firstframes、不用 h3_seg_run.py/h3_i2v_api.json（旧首帧 I2V）；旧 `quads/`（纯文生图）作废。
+- **不中断**：`v6_auto.py` watchdog（按产物齐全度补齐 ≤4 轮、单点 try/except、ComfyUI :8000 探活重启、模型轮换）。
+- 脚本清单（`app/tools/h3drama/`）：`v6_run.py`(plan/scenes/prompts/spec/assemble) · `v6_assets.py`(scene_views/quad旧) · `v6_props.py` · `v6_quad_ref.py` · `h3_ref2v_run.py` · `v6_auto.py`。
