@@ -69,3 +69,10 @@ D:\APP\python\python.exe app\tools\h3drama\run_novel_pipeline.py --demo <项目�
 
 约定目录：`<demo>/{outline,characters,art,script,staging,storyboard}`；产出 `pipeline_report.json`（每步 ok/fail）。
 门禁不过即退出码 1；全过才继续 `assets_batch → h3_run → assemble`。
+
+### 4.1 门禁失败自动重写（auto-fix，默认开启）
+
+- 每个 skill 的 `validate` 失败时，脚本自动把「schema + 当前 JSON + 报错」发给本地 LiteLLM（`http://127.0.0.1:4000/v1`，model `pipe-brain`），让模型按 schema 重写该阶段 JSON（先备份 `.bak-时间`），然后重跑 validate；默认最多 `--retries 3` 次。
+- 3 次仍不过才停（exit 1）；`--no-auto-fix` 关闭，改为第一次失败即停。
+- 环境变量：`LITELLM_URL` / `LITELLM_KEY` / `FIX_MODEL`（默认 `pipe-brain` = MiniMax M4）。
+- spec_gate 阶段不 auto-fix（只重试 1 次，直接报错，因为 shots_spec 是生成端契约）。
