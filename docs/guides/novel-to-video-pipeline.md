@@ -97,7 +97,7 @@ flowchart TD
   node skills/novel-storyboard/scripts/novel-storyboard.mjs seed <script.json> --eps 1-3 --aspect 9:16 > storyboard.json
   node skills/novel-storyboard/scripts/novel-storyboard.mjs validate storyboard.json --script <script.json> ...
   ```
-- **本地补充**：`app/tools/h3drama/storyboard_bridge.py` 把 `storyboard.json` 转成生成端 spec；`spec_gate.py` 再加 12 类硬检查（画面方位/轴线/承接/枪口/人群差异/穿模/左右冲突/因果）。
+- **串联脚本**：`app/tools/h3drama/run_novel_pipeline.py --demo <proj> --name <剧名> --eps 1-3 --aspect 9:16`（validate 各 skill → 分镜 18 门 → bridge → spec_gate，全过才往下）\n- **本地补充**：`app/tools/h3drama/storyboard_bridge.py` 把 `storyboard.json` 转成生成端 spec；`spec_gate.py` 再加 12 类硬检查（画面方位/轴线/承接/枪口/人群差异/穿模/左右冲突/因果）。
 - **规则正文**：`app/tools/h3drama/STORYBOARD_RULES.md`（含长篇改编取舍 + 因果硬规则）。
 
 ### S6 关键帧 / 分镜图 — `assets_batch.py`（krea2）或 SDXL+FaceID/ControlNet

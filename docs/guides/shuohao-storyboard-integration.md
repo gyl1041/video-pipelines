@@ -56,3 +56,16 @@ novel-outline → novel-characters / novel-art / novel-script → novel-staging 
 ## 3. 许可与来源
 - shuohao-skills: Apache-2.0（`skills/shuohao/LICENSE` / `NOTICE`）。
 - 我们只在分流/桥接层做适配（`storyboard_bridge.py`、`spec_gate.py`），不改其 skill 代码。
+
+## 4. 串联脚本（2026-12-18 追加）
+
+`app/tools/h3drama/run_novel_pipeline.py` 把上游 6 个 skill 的**确定性部分**串起来（写稿仍由 agent 按各 SKILL.md 完成）：
+
+```powershell
+# 全流程：发现产物 → 逐 skill validate → novel-storyboard 18 道门 → bridge → spec_gate
+D:\APP\python\python.exe app\tools\h3drama\run_novel_pipeline.py --demo <项目目录> --name <剧名> --eps 1-3 --aspect 9:16
+# 其他阶段：--stage seed（生成各阶段骨架） / validate / bridge；--keep-going 让 validate 失败也继续；--book <原书.txt> 开启 novel-characters 校验
+```
+
+约定目录：`<demo>/{outline,characters,art,script,staging,storyboard}`；产出 `pipeline_report.json`（每步 ok/fail）。
+门禁不过即退出码 1；全过才继续 `assets_batch → h3_run → assemble`。
