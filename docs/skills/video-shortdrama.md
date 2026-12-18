@@ -544,3 +544,12 @@ python app/tools/blockout_gen.py <ep_dir> --force   # 按 scene location 选模�
   - 输出已做 80ms 淡出 + 150ms 静音尾（48k mono），不会突然切断；不要再二次淡出。
   - 参考音色可用 `E:\LQD2.2.8\TTS\aigc\model\ref-audio\默认\`（秦禹=砂金/齐麟=卢卡/李司长=罗刹/老三=刃/旁白=云溪）。
 - DSW 接入说明：`DSW/CLAUDE_TASK_2026-12-16_audio-indextts.md`。
+
+---
+
+## 附：2026-12-18 起的分镜前置阶段（shuohao-skills + h3drama）
+
+- 小说改编先跑 `skills/shuohao/` 的 `novel-outline → novel-characters / novel-art / novel-script → novel-staging → novel-storyboard`（分镜 18 道质量门：节拍认领、2–5 秒切、H3 提示词逐字对账、禁角色名、构图量化字段）。
+- 分镜产出 `storyboard.json` 后用 `app/tools/h3drama/storyboard_bridge.py` 转成 `shots_spec_bridge.json` + `assets_spec_bridge.json`，过 `spec_gate.py` 硬门禁（画面左/右、轴线、承接、枪口指向、人群差异、禁穿模、因果 cause）。
+- 画面与视频：krea2 关键帧（`assets_batch.py`）→ MiniMax H3 视频（`h3_run.py`，480×864 24fps 原生带声音）→ `assemble.py` 拼接。
+- 完整说明：`docs/guides/novel-to-video-pipeline.md`、`docs/pipelines/P7-h3drama.md`、`docs/guides/shuohao-storyboard-integration.md`。

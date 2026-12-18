@@ -204,3 +204,11 @@ $PY app/tools/pro_qc.py <ep_dir>/storyboard.json --strict
 - 声音设计（音效同步 + IndexTTS 情绪配音）：`docs/guides/audio-sound-design.md`
 
 - [DSW 同步规范](DSW/LOCAL_SYNC.md)：本地 app/tools 为唯一主干；DSW 独有工具在 DSW/tools。
+
+---
+
+## 从小说到成片的完整手册（2026-12-18 新增）
+
+- 全流程复刻：[docs/guides/novel-to-video-pipeline.md](docs/guides/novel-to-video-pipeline.md) —— 每个阶段用什么工具/开源项目、模型参数、门禁、复现命令。
+- 国漫短剧本地线 P7：[docs/pipelines/P7-h3drama.md](docs/pipelines/P7-h3drama.md)（krea2 关键帧 + MiniMax H3 视频 + spec_gate 硬门禁）。
+- 分镜层接入 shuohao-skills（[github.com/eternityspring/shuohao-skills](https://github.com/eternityspring/shuohao-skills)，Apache-2.0）：[docs/guides/shuohao-storyboard-integration.md](docs/guides/shuohao-storyboard-integration.md)，skill 已 vendor 在 `skills/shuohao/`。

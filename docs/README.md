@@ -24,3 +24,6 @@
 | [AUDIT-2026-12-13.md](AUDIT-2026-12-13.md) | 五条流水线能力审计：提示词/口型/拼接/音效/同步/质量/加速逐项结论 |
 | [pipelines.md](pipelines.md) | 四套流水线说明（旧版，保留） |
 | [skills/](skills/) | Claude skill 文本 |
+| [guides/novel-to-video-pipeline.md](guides/novel-to-video-pipeline.md) | **从小说到成片全流程复刻手册**（每阶段工具/开源/参数/门禁） |
+| [pipelines/P7-h3drama.md](pipelines/P7-h3drama.md) | 国漫短剧 H3 本地线（krea2 + MiniMax H3 + spec_gate） |
+| [guides/shuohao-storyboard-integration.md](guides/shuohao-storyboard-integration.md) | shuohao-skills 接入（18 道分镜门 + bridge） |
