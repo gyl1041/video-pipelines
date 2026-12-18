@@ -198,22 +198,22 @@ def main():
                 open(os.path.join(dirs["characters"], "seed.json"), "w", encoding="utf-8").write(out)
             rc, out = run([_node(), os.path.join(skills, "novel-art", "scripts", "novel-art.mjs"),
                            "seed", outline], "seed art")
-            if rc == 0 and out.strip():
+            if rc == 0 and out.strip() and not os.path.exists(os.path.join(dirs["art"], "art.json")):
                 open(os.path.join(dirs["art"], "art.json"), "w", encoding="utf-8").write(out)
         if script:
             rc, out = run([_node(), os.path.join(skills, "novel-staging", "scripts", "novel-staging.mjs"),
                            "seed", script, "--art", art or "", "--outline", outline or ""], "seed staging")
-            if rc == 0 and out.strip():
+            if rc == 0 and out.strip() and not os.path.exists(os.path.join(dirs["staging"], "staging.json")):
                 open(os.path.join(dirs["staging"], "staging.json"), "w", encoding="utf-8").write(out)
         if outline:
             rc, out = run([_node(), os.path.join(skills, "novel-script", "scripts", "novel-script.mjs"),
                            "seed", outline, "--eps", a.eps], "seed script")
-            if rc == 0 and out.strip():
+            if rc == 0 and out.strip() and not os.path.exists(os.path.join(dirs["script"], "script.json")):
                 open(os.path.join(dirs["script"], "script.json"), "w", encoding="utf-8").write(out)
         if script:
             rc, out = run([_node(), os.path.join(skills, "novel-storyboard", "scripts", "novel-storyboard.mjs"),
                            "seed", script, "--eps", a.eps, "--aspect", a.aspect], "seed storyboard")
-            if rc == 0 and out.strip():
+            if rc == 0 and out.strip() and not os.path.exists(os.path.join(dirs["storyboard"], "storyboard.json")):
                 open(os.path.join(dirs["storyboard"], "storyboard.json"), "w", encoding="utf-8").write(out)
         outline = outline or P(["*-outline.json", "outline.json"], "outline")
         cast = cast or P(["*-cast.json", "cast.json"], "characters")
